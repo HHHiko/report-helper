@@ -602,6 +602,25 @@
     }
     .rate-badge.hit { color: #4caf50; }
 
+    /* 每人目标徽章：目标 + 达成率 上下两行 */
+    .tgt-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      min-width: 48px;
+      flex-shrink: 0;
+    }
+    .tgt-val {
+      font-size: 11px;
+      color: #888;
+      white-space: nowrap;
+      max-width: 78px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tgt-val.has-carry { color: #ad6800; font-weight: 600; }
+
     /* Target setting button in card label */
     .btn-target-set {
       height: 28px;
@@ -828,7 +847,7 @@
     .btn-save-import:active { background: #06a854; }
     .btn-save-import:disabled { background: #ccc; cursor: default; }
 
-    /* ========== Perf Modal（每日业绩） ========== */
+    /* 卡片标题右侧按钮区（目标设置入口） */
     .card-label { flex-wrap: wrap; row-gap: 8px; }
     .card-label .right {
       display: flex;
@@ -836,27 +855,6 @@
       gap: 6px;
       margin-left: auto;
     }
-    .btn-export-tsv {
-      width: 100%;
-      height: 30px;
-      border: none;
-      border-radius: 8px;
-      background: #f0f0f0;
-      color: #666;
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      margin-bottom: 10px;
-    }
-    .btn-export-tsv:active { background: #ddd; }
-    .perf-view-list { max-height: 45vh; }
-    .perf-day { padding: 8px 0; border-bottom: 1px solid #f0f0f0; }
-    .perf-day:last-child { border-bottom: none; }
-    .perf-day-head { font-size: 12px; font-weight: 700; color: #555; margin-bottom: 3px; }
-    .perf-line { font-size: 12px; color: #666; padding: 1px 0; word-break: break-all; }
-    .perf-line.carry { color: #ad6800; }
-    .perf-line.dim { color: #bbb; }
-
     /* Safe area for iPhone notch */
     @supports (padding-top: env(safe-area-inset-top)) {
       .header { padding-top: calc(16px + env(safe-area-inset-top)); }
@@ -931,7 +929,6 @@
         <span class="left"><span class="icon-dot"></span>销售达成率</span>
         <span class="right">
           <button class="btn-target-set" onclick="openModal('target')">⚙ 目标设置</button>
-          <button class="btn-target-set" onclick="openModal('perf')">📊 每日业绩</button>
         </span>
       </div>
       <div id="salesList"></div>
@@ -981,18 +978,13 @@
       weworkEntries: [],
       currentModal: null, // 'refund' | 'wework' | 'target' | null
       sales: loadSales(),       // { date, shop, persons: [{name, isRest, sales}] }
-      targets: getTodayEffTargets(), // 生效目标（计划 + 追补）
+      targets: null, // 生效目标（计划 + 追补均分），init() 内由 refreshTodayTargets() 计算
       targetTab: 'day',          // 目标设置弹层：'day' 按天设置 | 'import' 批量导入
       targetSel: (() => { const n = new Date(); return { y: n.getFullYear(), m: n.getMonth() + 1, d: n.getDate() }; })(),
       importYM: (() => { const n = new Date(); return { y: n.getFullYear(), m: n.getMonth() + 1 }; })(),
       importText: '',
       importPreview: null,       // parseTargetTable / parseRawTable 的解析结果
       importMode: localStorage.getItem('report_import_mode') || 'std', // 'std' 标准表 | 'raw' 原始表(第3/8列)
-      perfTab: 'view',           // 每日业绩弹层：'view' 业绩查看 | 'import' 导入业绩
-      perfYM: (() => { const n = new Date(); return { y: n.getFullYear(), m: n.getMonth() + 1 }; })(),
-      perfImportText: '',
-      perfImportPreview: null,   // parseTargetTable / parseRawActuals 的解析结果
-      perfImportMode: localStorage.getItem('report_perf_import_mode') || 'std', // 'std' 标准表 | 'raw' 原始表(第5列)
     };
 
     // ==================== Init ====================
@@ -1006,7 +998,13 @@
       // Store name
       setupStoreName();
 
-      // 有赞金额：同天回填；变化时同步到当日营业额总计并持久化（跨天结算用）
+      // 清理旧版「差额追补 / 每日业绩」遗留存储键（新代码已不再读写）
+      ['report_carry', 'report_history', 'report_perf_import_mode'].forEach(k => localStorage.removeItem(k));
+
+      // 今天的生效目标（计划 + 追补均分）
+      refreshTodayTargets();
+
+      // 有赞金额：同天回填；变化时同步到当日营业额总计并持久化
       const youzanInput = document.getElementById('youzanAmount');
       if (state.sales.shop) youzanInput.value = state.sales.shop;
       youzanInput.addEventListener('input', function() {
@@ -1078,9 +1076,6 @@
       } else if (type === 'target') {
         title.textContent = '目标设置';
         state.targetTab = 'day';
-      } else if (type === 'perf') {
-        title.textContent = '每日业绩';
-        state.perfTab = 'view'; // 每次打开回到查看页签
       }
 
       renderModalBody();
@@ -1112,8 +1107,6 @@
           const saved = autoSaveDayInputs();
           if (saved) showToast('✅ 已保存 ' + state.targetSel.m + '月' + state.targetSel.d + '日 目标');
         }
-      } else if (state.currentModal === 'perf') {
-        // 查看/导入均已即时保存，无落盘动作
       }
       closeModalDirect();
     }
@@ -1124,10 +1117,6 @@
 
       if (state.currentModal === 'target') {
         renderTargetModalBody();
-        return;
-      }
-      if (state.currentModal === 'perf') {
-        renderPerfModalBody();
         return;
       }
 
@@ -1220,38 +1209,15 @@
       html += '</div>';
       html += `<div class="input-row">
         <span class="field-name">店铺日目标</span>
-        <input type="text" inputmode="numeric" id="shopTargetInput" value="${dayTargets.shop || ''}" placeholder="0">
+        <input type="text" inputmode="numeric" id="shopTargetInput" value="${escapeHtml(dayTargets.shop || '')}" placeholder="0" oninput="renderCarryPreview()">
         <span class="unit">元</span>
       </div>`;
-
-      // 追补已计入目标：所选日为今天及未来、本月有挂起追补时，显示 目标+追补=生效目标。
-      // 输入框保持原始目标不变（追补是显示层叠加，与结算链/导入/每月清零天然兼容）；
-      // 过去日期不显示（历史差额看「每日业绩」）。
-      const selKey = dateKeyOf(sel.y, sel.m, sel.d);
-      const todayKey = dateKey();
-      if (selKey >= todayKey) {
-        const carry = loadCarry();
-        if (carry && carryAppliesTo(carry, selKey)) {
-          const eff = effTargets(dayTargets, carry, selKey);
-          const parts = [];
-          if (carry.shop > 0) {
-            parts.push(dayTargets.shop
-              ? '店铺 ' + escapeHtml(dayTargets.shop) + ' + 追补 ' + fmtNum(carry.shop) + ' = 生效 ' + escapeHtml(eff.shop || '—')
-              : '店铺未设目标，追补 ' + fmtNum(carry.shop) + ' 挂起');
-          }
-          state.sales.persons.forEach(p => {
-            const v = (carry.persons && carry.persons[p.name]) || 0;
-            if (v <= 0) return;
-            const plan = dayTargets.persons[p.name];
-            parts.push(escapeHtml(p.name) + (plan
-              ? ' ' + escapeHtml(plan) + '+' + fmtNum(v) + '=' + escapeHtml(eff.persons[p.name] || '—')
-              : ' +' + fmtNum(v) + '=' + fmtNum(v)));
-          });
-          if (parts.length > 0) {
-            html += '<div class="carry-hint">追补已计入目标：' + parts.join('｜') + '</div>';
-          }
-        }
-      }
+      html += `<div class="input-row">
+        <span class="field-name">追补店业绩</span>
+        <input type="text" inputmode="numeric" id="shopCarryInput" value="${escapeHtml(dayTargets.carry || '')}" placeholder="0" oninput="renderCarryPreview()">
+        <span class="unit">元</span>
+      </div>`;
+      html += '<div id="carryPreview"></div>';
 
       html += '<div class="section-hint-row"><span>个人日目标</span><button class="btn-apply-month" onclick="applyPersonTargetsToMonth()">应用到整月</button></div>';
 
@@ -1274,6 +1240,43 @@
       }
 
       body.innerHTML = html;
+      renderCarryPreview();
+    }
+
+    // 追补均分实时预览：按输入框当前值计算（不落盘），追补为空时不显示。
+    // 店铺目标用输入框当前值，个人目标用该天已保存值；今天按实际休息，非今天按全员上班估算。
+    function renderCarryPreview() {
+      const box = document.getElementById('carryPreview');
+      if (!box) return;
+      const shopInput = document.getElementById('shopTargetInput');
+      const carryInput = document.getElementById('shopCarryInput');
+      const carryStr = carryInput ? carryInput.value.trim() : '';
+      if (!carryStr || parseFloat(carryStr) <= 0) {
+        box.innerHTML = '';
+        return;
+      }
+      const sel = state.targetSel;
+      const selKey = dateKeyOf(sel.y, sel.m, sel.d);
+      const dayTargets = loadTargetsAll()[selKey] || { shop: '', persons: {} };
+      const plan = { shop: shopInput ? shopInput.value.trim() : '', persons: dayTargets.persons };
+      const roster = state.sales.persons.map(p => ({ name: p.name, isRest: selKey === dateKey() ? p.isRest : false }));
+      const eff = effDayTargets(plan, carryStr, roster);
+      const parts = ['店铺 ' + (plan.shop || '0') + ' + 追补 ' + carryStr + ' = 生效 ' + (eff.shop || '—')];
+      roster.forEach(p => {
+        const base = plan.persons[p.name];
+        if (p.isRest) {
+          if (base) parts.push(p.name + ' 休·不分摊');
+          return;
+        }
+        if (eff.persons[p.name] || base) {
+          parts.push(p.name + ' ' + (base || '0') + '+' + fmtNum(eff.share) + '=' + (eff.persons[p.name] || '0'));
+        }
+      });
+      let html = '<div class="carry-hint">追补均分：' + parts.map(escapeHtml).join('｜') + '</div>';
+      if (eff.share * eff.working !== parseFloat(carryStr)) {
+        html += '<div class="apply-hint warn">⚠ 分摊四舍五入到整数，各人合计可能与追补额略有出入</div>';
+      }
+      box.innerHTML = html;
     }
 
     function targetMonthShift(dir) {
@@ -1299,8 +1302,10 @@
       const shopInput = document.getElementById('shopTargetInput');
       if (!shopInput) return false;
       const shop = shopInput.value.trim();
+      const carryInput = document.getElementById('shopCarryInput');
+      const carry = carryInput ? carryInput.value.trim() : '';
       const persons = {};
-      let has = !!shop;
+      let has = !!shop || !!carry;
       const allInput = document.getElementById('personTargetAllInput');
       if (allInput) {
         const v = allInput.value.trim();
@@ -1309,11 +1314,13 @@
           has = true;
         }
       }
-      if (!has) return false;
       const key = dateKeyOf(state.targetSel.y, state.targetSel.m, state.targetSel.d);
-      saveDayTargets(key, { shop, persons });
+      const prev = loadTargetsAll()[key] || {};
+      // 清空追补也必须落盘：该天原本有 carry 时保存空值，否则切换日期再切回来追补会「复活」
+      if (!has && !prev.carry) return false;
+      saveDayTargets(key, { shop, persons, carry });
       if (key === dateKey()) {
-        state.targets = getTodayEffTargets();
+        refreshTodayTargets();
         renderSalesList();
       }
       return true;
@@ -1340,7 +1347,7 @@
       localStorage.setItem('report_targets', JSON.stringify(all));
       const todayKey = dateKey();
       if (all[todayKey]) {
-        state.targets = getTodayEffTargets();
+        refreshTodayTargets();
         renderSalesList();
       }
       showToast('✅ 个人目标已应用到 ' + m + '月每天');
@@ -1433,13 +1440,14 @@
       const r = state.importPreview;
       if (!r || Object.keys(r.byDate).length === 0) return;
       const all = loadTargetsAll();
-      Object.keys(r.byDate).forEach(k => { all[k] = r.byDate[k]; });
+      // 合并而非覆盖：导入只更新 shop/persons，保留该天已手动填的追补
+      Object.keys(r.byDate).forEach(k => { all[k] = Object.assign({}, all[k], r.byDate[k]); });
       const keys = Object.keys(all).sort();
       while (keys.length > 90) { delete all[keys.shift()]; }
       localStorage.setItem('report_targets', JSON.stringify(all));
       const today = dateKey();
       if (r.byDate[today]) {
-        state.targets = getTodayEffTargets();
+        refreshTodayTargets();
         renderSalesList();
       }
       showToast('✅ 已导入 ' + Object.keys(r.byDate).length + ' 天目标');
@@ -1448,266 +1456,6 @@
       if (btn) btn.disabled = true;
       const box = document.getElementById('importPreview');
       if (box) box.innerHTML = '';
-    }
-
-    // ==================== 每日业绩弹层 ====================
-    function renderPerfModalBody() {
-      const body = document.getElementById('modalBody');
-      if (state.perfTab === 'import') {
-        renderPerfImportTab(body);
-        return;
-      }
-      renderPerfViewTab(body);
-    }
-
-    function perfTabsHtml(active) {
-      return `<div class="target-tabs">
-        <button class="target-tab${active === 'view' ? ' active' : ''}" onclick="switchPerfTab('view')">业绩查看</button>
-        <button class="target-tab${active === 'import' ? ' active' : ''}" onclick="switchPerfTab('import')">导入业绩</button>
-      </div>`;
-    }
-
-    function switchPerfTab(tab) {
-      if (state.perfTab === tab) return;
-      if (state.perfTab === 'import') {
-        const text = document.getElementById('perfImportText');
-        if (text) state.perfImportText = text.value;
-      }
-      state.perfTab = tab;
-      renderPerfModalBody();
-    }
-
-    function perfMonthShift(dir) {
-      const text = document.getElementById('perfImportText');
-      if (text) state.perfImportText = text.value;
-      let { y, m } = state.perfYM;
-      m += dir;
-      if (m < 1) { m = 12; y--; }
-      if (m > 12) { m = 1; y++; }
-      state.perfYM = { y, m };
-      state.perfImportPreview = null;
-      renderPerfModalBody();
-    }
-
-    // 业绩查看：按天列出实际/生效目标/达成率与逐日追补差额
-    function renderPerfViewTab(body) {
-      const ym = state.perfYM;
-      const data = perfMonthData(ym.y, ym.m);
-      const rosterNames = state.sales.persons.map(p => p.name);
-      const extraNames = [];
-      data.forEach(day => {
-        if (!day.actual) return;
-        Object.keys(day.actual.persons || {}).forEach(n => {
-          if (!rosterNames.includes(n) && !extraNames.includes(n)) extraNames.push(n);
-        });
-      });
-      const allNames = rosterNames.concat(extraNames);
-
-      let html = perfTabsHtml('view');
-      html += `<div class="ym-nav">
-        <button class="ym-arrow" onclick="perfMonthShift(-1)">◀</button>
-        <span class="ym-label">${ym.y}年${ym.m}月</span>
-        <button class="ym-arrow" onclick="perfMonthShift(1)">▶</button>
-      </div>`;
-      html += '<button class="btn-export-tsv" onclick="copyPerfMonth()">📋 复制本月业绩</button>';
-      html += '<div class="preview-list perf-view-list">';
-      data.forEach(day => {
-        html += `<div class="perf-day"><div class="perf-day-head">${ym.m}月${day.d}日${day.isToday ? '（今天·实时）' : ''}</div>`;
-        // 店铺行
-        const shopAct = day.actual && day.actual.shop ? day.actual.shop : '';
-        const shopEff = day.eff.shop || '';
-        const shopRate = computeRate(shopAct, shopEff);
-        html += `<div class="perf-line">店铺：实际 ${shopAct === '' ? '—' : escapeHtml(shopAct)}｜生效目标 ${shopEff ? escapeHtml(shopEff) : '—'}｜达成率 ${shopRate === '--' ? '—' : escapeHtml(shopRate)}</div>`;
-        // 每人行（有生效目标/追补、有实际或今天休息才显示）
-        allNames.forEach(n => {
-          const p = state.sales.persons.find(x => x.name === n);
-          const isRestToday = day.isToday && p && p.isRest;
-          const act = day.actual && day.actual.persons && day.actual.persons[n] !== undefined ? day.actual.persons[n] : '';
-          const eff = day.eff.persons[n] || '';
-          if (!eff && act === '' && !isRestToday) return;
-          const actTxt = isRestToday ? '休' : (act === '' ? '—' : act);
-          const rate = computeRate(act, eff);
-          html += `<div class="perf-line">${escapeHtml(n)}：实际 ${escapeHtml(actTxt)}｜生效目标 ${eff ? escapeHtml(eff) : '—'}｜达成率 ${rate === '--' ? '—' : escapeHtml(rate)}</div>`;
-        });
-        // 差额行：当天结算后挂起的追补（>0 才显示）
-        const parts = [];
-        if (day.carryOut.shop > 0) parts.push('店铺+' + fmtNum(day.carryOut.shop));
-        Object.keys(day.carryOut.persons || {}).forEach(n => {
-          const v = day.carryOut.persons[n] || 0;
-          if (v > 0 && rosterNames.includes(n)) parts.push(n + '+' + fmtNum(v));
-        });
-        if (parts.length > 0) {
-          html += `<div class="perf-line carry">追补 → ${parts.join('｜')}</div>`;
-        } else if (day.isToday && !day.actual) {
-          html += '<div class="perf-line dim">今日业绩未录入</div>';
-        }
-        html += '</div>';
-      });
-      html += '</div>';
-      body.innerHTML = html;
-    }
-
-    function renderPerfImportTab(body) {
-      const ym = state.perfYM;
-      let html = perfTabsHtml('import');
-      html += `<div class="ym-nav">
-        <button class="ym-arrow" onclick="perfMonthShift(-1)">◀</button>
-        <span class="ym-label">${ym.y}年${ym.m}月</span>
-        <button class="ym-arrow" onclick="perfMonthShift(1)">▶</button>
-      </div>`;
-      html += '<div class="section-hint">在 Excel 中复制整月业绩表，粘贴到下面解析（今天及未来日期保存时跳过）：</div>';
-      html += `<div class="mode-switch">
-        <button class="mode-btn${state.perfImportMode === 'std' ? ' active' : ''}" onclick="switchPerfImportMode('std')">标准表</button>
-        <button class="mode-btn${state.perfImportMode === 'raw' ? ' active' : ''}" onclick="switchPerfImportMode('raw')">原始表（第5列）</button>
-      </div>`;
-      const importPlaceholder = state.perfImportMode === 'raw'
-        ? '直接粘贴整张原始表：&#10;· 日期列自动识别（如 8月1日 / 8.1 / 1日）&#10;· 第5列 = 门店业绩（店铺总业绩）&#10;· 今天及未来日期保存时跳过'
-        : '日期\t店铺业绩\t蒋濠\t薛梓彦&#10;8月1日\t8000\t1500\t1600&#10;8月2日\t9000\t1600\t1700';
-      html += `<textarea id="perfImportText" class="import-text" placeholder="${importPlaceholder}">${escapeHtml(state.perfImportText)}</textarea>`;
-      html += '<button class="btn-parse" onclick="parsePerfImport()">解析并预览</button>';
-      html += '<div id="perfImportPreview" class="import-preview"></div>';
-      html += '<button class="btn-save-import" id="btnSavePerfImport" onclick="savePerfImport()" disabled>确认保存</button>';
-      body.innerHTML = html;
-      if (state.perfImportPreview) renderPerfImportPreview();
-    }
-
-    function switchPerfImportMode(mode) {
-      if (state.perfImportMode === mode) return;
-      const text = document.getElementById('perfImportText');
-      if (text) state.perfImportText = text.value;
-      state.perfImportMode = mode;
-      localStorage.setItem('report_perf_import_mode', mode);
-      state.perfImportPreview = null; // 模式变了，旧预览作废
-      renderPerfImportTab(document.getElementById('modalBody'));
-    }
-
-    function parsePerfImport() {
-      const text = document.getElementById('perfImportText').value;
-      state.perfImportText = text;
-      state.perfImportPreview = state.perfImportMode === 'raw'
-        ? parseRawActuals(text, state.perfYM.y, state.perfYM.m)
-        : parseTargetTable(text, state.perfYM.y, state.perfYM.m);
-      renderPerfImportPreview();
-      const btn = document.getElementById('btnSavePerfImport');
-      if (btn) btn.disabled = Object.keys(state.perfImportPreview.byDate).length === 0;
-    }
-
-    function renderPerfImportPreview() {
-      const box = document.getElementById('perfImportPreview');
-      if (!box || !state.perfImportPreview) return;
-      const r = state.perfImportPreview;
-      const keys = Object.keys(r.byDate).sort();
-      const todayKey = dateKey();
-      const futureCount = keys.filter(k => k >= todayKey).length;
-      let html = '';
-      if (keys.length === 0) {
-        html = '<div class="empty-hint">未解析出有效数据，请检查表格内容</div>';
-      } else {
-        html += `<div class="preview-count">✅ 解析出 ${keys.length} 天业绩</div>`;
-        if (r.dateCol !== undefined) {
-          html += `<div class="preview-info">日期列：第${r.dateCol + 1}列｜第5列=门店业绩</div>`;
-        }
-        html += '<div class="preview-list">';
-        keys.forEach(k => {
-          const t = r.byDate[k];
-          const [, m, d] = k.split('-');
-          const persons = Object.entries(t.persons).map(([n, v]) => `${escapeHtml(n)}${escapeHtml(String(v))}`).join('｜');
-          html += `<div class="preview-row"><span class="preview-date">${parseInt(m)}/${parseInt(d)}</span>${t.shop ? `店铺${escapeHtml(String(t.shop))}` : ''}${persons ? (t.shop ? '｜' : '') + persons : ''}</div>`;
-        });
-        html += '</div>';
-      }
-      r.warnings.forEach(w => {
-        html += `<div class="preview-warn">⚠ ${escapeHtml(w)}</div>`;
-      });
-      if (futureCount > 0) {
-        html += `<div class="preview-warn">⚠ ${futureCount} 天为今天或未来日期，保存时将跳过（今日业绩以当日录入为准）</div>`;
-      }
-      box.innerHTML = html;
-    }
-
-    function savePerfImport() {
-      const r = state.perfImportPreview;
-      if (!r || Object.keys(r.byDate).length === 0) return;
-      const hist = loadHistory();
-      const todayKey = dateKey();
-      let saved = 0, skipped = 0;
-      Object.keys(r.byDate).forEach(k => {
-        if (k >= todayKey) { skipped++; return; } // 今天及未来：以当日录入为准
-        const imp = r.byDate[k];
-        const old = hist[k] || { shop: '', persons: {} };
-        // 合并而非覆盖：原始表只有店铺业绩，不能毁掉自动归档/标准表导入的每人数据
-        hist[k] = {
-          shop: imp.shop || old.shop,
-          persons: Object.assign({}, old.persons, imp.persons),
-        };
-        saved++;
-      });
-      if (saved === 0) {
-        showToast('⚠ 导入数据均为今天或未来，已跳过');
-        return;
-      }
-      const keys = Object.keys(hist).sort();
-      while (keys.length > 90) { delete hist[keys.shift()]; }
-      localStorage.setItem('report_history', JSON.stringify(hist));
-      recomputeCarryChain(); // 按实际业绩重算整月追补链
-      state.targets = getTodayEffTargets();
-      renderSalesList(); // 主页面追补提示与达成率刷新
-      showToast('✅ 已导入 ' + saved + ' 天业绩' + (skipped ? '，跳过 ' + skipped + ' 天（今天/未来）' : ''));
-      state.perfImportPreview = null;
-      const btn = document.getElementById('btnSavePerfImport');
-      if (btn) btn.disabled = true;
-      const box = document.getElementById('perfImportPreview');
-      if (box) box.innerHTML = '';
-    }
-
-    // 导出：当前查看月份整月 TSV 入剪贴板（今天行用实时数据）
-    function copyPerfMonth() {
-      const ym = state.perfYM;
-      const data = perfMonthData(ym.y, ym.m);
-      const names = state.sales.persons.map(p => p.name);
-      const extra = [];
-      data.forEach(day => {
-        if (!day.actual) return;
-        Object.keys(day.actual.persons || {}).forEach(n => {
-          if (!names.includes(n) && !extra.includes(n)) extra.push(n);
-        });
-      });
-      const allNames = names.concat(extra);
-      let header = '日期\t店铺实际\t店铺生效目标\t店铺达成率';
-      allNames.forEach(n => { header += `\t${n}实际\t${n}生效目标\t${n}达成率`; });
-      header += '\t当日追补';
-      const lines = [header];
-      data.forEach(day => {
-        const a = day.actual;
-        const shopAct = a && a.shop ? a.shop : '';
-        const shopEff = day.eff.shop || '';
-        const shopRate = computeRate(shopAct, shopEff);
-        const cells = [`${ym.m}月${day.d}日`, shopAct, shopEff, shopRate === '--' ? '' : shopRate];
-        allNames.forEach(n => {
-          const act = a && a.persons ? (a.persons[n] !== undefined ? a.persons[n] : '') : '';
-          const eff = day.eff.persons[n] || '';
-          const rate = computeRate(act, eff);
-          cells.push(act, eff, rate === '--' ? '' : rate);
-        });
-        const carryParts = [];
-        if (day.carryOut.shop > 0) carryParts.push('店铺+' + fmtNum(day.carryOut.shop));
-        Object.keys(day.carryOut.persons || {}).forEach(n => {
-          const v = day.carryOut.persons[n] || 0;
-          if (v > 0 && names.includes(n)) carryParts.push(n + '+' + fmtNum(v));
-        });
-        cells.push(carryParts.join('｜'));
-        lines.push(cells.join('\t'));
-      });
-      const text = lines.join('\n');
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(() => {
-          showToast('✅ 已复制本月业绩表');
-        }).catch(() => {
-          fallbackCopy(text);
-        });
-      } else {
-        fallbackCopy(text);
-      }
     }
 
     // ==================== Entry CRUD ====================
@@ -1792,19 +1540,21 @@
 
       // 同步业绩输入
       syncSalesInputs();
-      // 先结算当天差额（生成明天的追补），报表再按生效目标输出
-      settleFromState();
 
-      // 销售达成率（休息人员显示"休"）
+      // 销售达成率（休息人员显示"休"；日目标为最终目标，含追补时标注）
+      const todayPlan = loadTargetsAll()[dateKey()] || { shop: '', persons: {} };
+      const todayCarry = parseFloat(todayPlan.carry || '') || 0;
       const salesLines = state.sales.persons
         .map(p => {
           if (p.isRest) return `${p.name}：休`;
           const t = state.targets.persons[p.name];
-          return `${p.name}：\n日目标:${t ? t : '未设置'} 完成率：${computeRate(p.sales, t)}`;
+          const plan = todayPlan.persons[p.name];
+          const added = t && plan ? parseFloat(t) - (parseFloat(plan) || 0) : 0;
+          return `${p.name}：\n日目标:${t ? t + (added > 0 ? '（含追补' + added + '）' : '') : '未设置'} 完成率：${computeRate(p.sales, t)}`;
         })
         .join('\n');
 
-      // 店铺今日完成率 = 当日营业额总计 ÷ 今日目标
+      // 店铺今日完成率 = 当日营业额总计 ÷ 今日目标（生效目标 = 计划 + 追补）
       const shopTarget = state.targets.shop;
       // 金额为 0 时显示 "0"，非 0 保留两位小数
       const fmtMoney = v => (v === 0 ? '0' : formatMoney(v));
@@ -1824,7 +1574,7 @@
 企微订单数：${weworkCount}单
 
 当日营业额总计：${totalAmount}元
-今日目标：${shopTarget ? shopTarget : '未设置'}
+今日目标：${shopTarget ? shopTarget + (todayCarry > 0 ? '（含追补' + todayCarry + '）' : '') : '未设置'}
 今日完成率：${computeRate(totalAmount, shopTarget)}
 
 ${salesLines}`;
@@ -1873,8 +1623,7 @@ ${salesLines}`;
           if (saved.date === today) {
             return { date: today, shop: saved.shop || '', persons: saved.persons };
           }
-          // 跨天：归档昨日数据并自动结算追补差额，再继承人员名单、业绩清空、休息状态重置
-          archiveAndSettle(saved);
+          // 跨天：继承人员名单、业绩清空、休息状态重置（目标与追补按天存储，无需归档结算）
           return {
             date: today,
             shop: '',
@@ -1889,217 +1638,45 @@ ${salesLines}`;
       localStorage.setItem('report_sales', JSON.stringify(state.sales));
     }
 
-    // ==================== 差额追补 ====================
-    // 总部要求：当天目标没达成的，差额加到后面去（同月内滚动，每月清零）
-    function loadCarry() {
-      try { return JSON.parse(localStorage.getItem('report_carry')) || null; } catch (e) { return null; }
+    // ==================== 手动追补均分 ====================
+    // 店长按天填写「追补店业绩」金额（存在当天目标配置的 carry 字段，字符串）。
+    // 店铺生效目标 = 店铺目标 + 追补；每人最终目标 = 原个人目标 + 追补 ÷ 上班人数（四舍五入到整数）。
+    // 上班人数 = roster 中未休息人数；休息的人保持原目标不分摊；全休息/0 人则不分摊。
+    // 今天用实际休息勾选，非今天按全员上班估算 —— 由调用方构造 roster 传入（函数保持纯）。
+    function effDayTargets(plan, carryStr, roster) {
+      const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
+      const carry = parseFloat(carryStr) || 0;
+      const working = roster.filter(p => !p.isRest).length;
+      const share = working > 0 ? Math.round(carry / working) : 0;
+      const eff = { shop: '', persons: {}, working, share };
+      if (num(plan.shop) > 0 || carry > 0) {
+        eff.shop = String(Math.round(num(plan.shop) + carry));
+      }
+      roster.forEach(p => {
+        const base = num(plan.persons[p.name]);
+        const final = base + (p.isRest ? 0 : share);
+        // 原目标已设（即使为 0）或有分摊额，才生成条目；否则视为未设置
+        if (final > 0 || (plan.persons[p.name] !== undefined && plan.persons[p.name] !== '')) {
+          eff.persons[p.name] = String(Math.round(final));
+        }
+      });
+      return eff;
     }
 
-    function loadHistory() {
-      try { return JSON.parse(localStorage.getItem('report_history')) || {}; } catch (e) { return {}; }
-    }
-
-    // 追补仅对结算日之后的日期生效，且同年同月内滚动（每月 1 号清零）
-    function carryAppliesTo(carry, dateStr) {
-      return !!(carry && carry.date && carry.date < dateStr && carry.date.slice(0, 7) === dateStr.slice(0, 7));
+    // 重算今天的生效目标（计划 + 追补均分），所有改变目标/名单/休息状态的入口都调用
+    function refreshTodayTargets() {
+      const t = loadTargetsAll()[dateKey()] || { shop: '', persons: {} };
+      state.targets = effDayTargets(t, t.carry || '', state.sales.persons);
     }
 
     function fmtNum(v) {
       return String(Math.round(v * 100) / 100);
     }
 
-    // 生效目标 = 计划目标 + 挂起追补。店铺无计划 → 未设置（追补继续挂起）；
-    // 个人无计划但有追补 → 单独显示追补（必须补完）
-    function effTargets(plan, carry, dateStr) {
-      if (!carry || !carryAppliesTo(carry, dateStr)) return plan;
-      const eff = { shop: '', persons: {} };
-      if (plan.shop) {
-        eff.shop = fmtNum(parseFloat(plan.shop) + (carry.shop || 0));
-      }
-      const names = new Set();
-      Object.keys(plan.persons).forEach(n => names.add(n));
-      Object.keys(carry.persons || {}).forEach(n => names.add(n));
-      names.forEach(n => {
-        const planV = plan.persons[n];
-        const carryV = (carry.persons || {})[n] || 0;
-        if (!planV && !carryV) return;
-        eff.persons[n] = planV ? fmtNum(parseFloat(planV) + carryV) : fmtNum(carryV);
-      });
-      return eff;
-    }
-
-    function getTodayEffTargets() {
-      return effTargets(getTodayTargets(), loadCarry(), dateKey());
-    }
-
-    // 纯结算步骤：给定某天计划、该天起点的挂起差额 carryIn、当天实际，产出结算后的挂起差额。
-    // prevApplies：carryIn 是否对这天生效（同年月且更早）。
-    // missingAsRest：计划里有人但实际数据里没有该人时——true 视为休息挂起（历史数据没有休息标记），
-    // false 按实际 0 结算（在线路径：名单内的人没填业绩就是 0）。休息与无计划人员：差额保持原样挂起。
-    function settleStep(plan, carryIn, prevApplies, shopActualStr, personActuals, missingAsRest) {
-      const shopActual = parseFloat(shopActualStr);
-
-      let shopCarry = carryIn && carryIn.shop ? carryIn.shop : 0;
-      if (plan.shop) {
-        const base = parseFloat(plan.shop) + (prevApplies ? shopCarry : 0);
-        const short = base - (isNaN(shopActual) ? 0 : shopActual);
-        shopCarry = Math.max(0, Math.round(short * 100) / 100);
-      }
-
-      const personsCarry = {};
-      const names = new Set();
-      Object.keys(plan.persons).forEach(n => names.add(n));
-      if (carryIn) Object.keys(carryIn.persons || {}).forEach(n => names.add(n));
-      names.forEach(n => {
-        const p = (personActuals || {})[n];
-        let v = carryIn && carryIn.persons ? (carryIn.persons[n] || 0) : 0;
-        if (missingAsRest && !p) { personsCarry[n] = v; return; } // 历史缺人：视为休息，挂起
-        if (p && p.isRest) { personsCarry[n] = v; return; } // 休息：差额挂起不变
-        if (plan.persons[n]) {
-          const base = parseFloat(plan.persons[n]) + (prevApplies ? v : 0);
-          const actual = p && p.sales !== '' && p.sales != null ? parseFloat(p.sales) : 0;
-          const short = base - (isNaN(actual) ? 0 : actual);
-          v = Math.max(0, Math.round(short * 100) / 100);
-        }
-        personsCarry[n] = v;
-      });
-      return { shop: shopCarry, persons: personsCarry };
-    }
-
-    // 结算某天：差额 = 生效目标 − 实际，>0 部分挂起（覆盖式，差额链自动滚动）。
-    // 当天重复结算（复制多次/跨天归档）时，回退用上一次结算前的旧差额作基数，避免重复叠加。
-    function settleDay(dateStr, shopActualStr, personsArr) {
-      const carry = loadCarry();
-      const prev = (carry && carry.date === dateStr) ? (carry.prev || null) : carry;
-      const prevApplies = carryAppliesTo(prev, dateStr);
-      const plan = loadTargetsAll()[dateStr] || { shop: '', persons: {} };
-      const personActuals = {};
-      (personsArr || []).forEach(x => { personActuals[x.name] = x; });
-      const out = settleStep(plan, prev, prevApplies, shopActualStr, personActuals, false);
-      const prevStored = prev ? { date: prev.date, shop: prev.shop, persons: prev.persons } : undefined;
-      localStorage.setItem('report_carry', JSON.stringify({ date: dateStr, shop: out.shop, persons: out.persons, prev: prevStored }));
-    }
-
-    // 复制报表时结算当天（同天重复结算 = 覆盖，取最新数据）
-    function settleFromState() {
-      const youzan = document.getElementById('youzanAmount').value || '0';
-      settleDay(dateKey(), youzan, state.sales.persons);
-    }
-
-    // 跨天：昨天数据归档进历史（90 天），并结算昨天的差额
-    function archiveAndSettle(saved) {
-      const hist = loadHistory();
-      const persons = {};
-      saved.persons.forEach(p => { if (!p.isRest && p.sales !== '') persons[p.name] = String(p.sales); });
-      hist[saved.date] = { shop: saved.shop || '0', persons };
-      const keys = Object.keys(hist).sort();
-      while (keys.length > 90) { delete hist[keys.shift()]; }
-      localStorage.setItem('report_history', JSON.stringify(hist));
-      settleDay(saved.date, saved.shop || '0', saved.persons);
-    }
-
-    // ==================== 每日业绩：追补链重算 ====================
-    // 链纯计算：从当月 1 号起逐日结算（每月清零），返回每天 { plan, carryIn, eff, carryOut }。
-    // 历史天用 report_history；整天缺失 → 差额冻结传递（不产生新差额）。
-    function computePerfChain(y, m) {
-      const targets = loadTargetsAll();
-      const hist = loadHistory();
-      const days = daysInMonth(y, m);
-      const chain = {};
-      let carryIn = { date: '', shop: 0, persons: {} };
-      for (let d = 1; d <= days; d++) {
-        const key = dateKeyOf(y, m, d);
-        const plan = targets[key] || { shop: '', persons: {} };
-        const actual = hist[key];
-        const eff = effTargets(plan, carryIn, key);
-        let carryOut = carryIn; // 无数据：冻结传递
-        if (actual) {
-          const personActuals = {};
-          Object.keys(actual.persons || {}).forEach(n => {
-            personActuals[n] = { sales: actual.persons[n], isRest: false };
-          });
-          // 链内 carryIn 必为同月且更早，prevApplies 恒真
-          const out = settleStep(plan, carryIn, true, actual.shop || '0', personActuals, true);
-          carryOut = { date: key, shop: out.shop, persons: out.persons };
-        }
-        chain[key] = { plan, carryIn, eff, carryOut };
-        carryIn = carryOut;
-      }
-      return chain;
-    }
-
-    // 导入业绩后：重算本月追补链并覆盖 report_carry。
-    // prev 存「结算日之前的 carryIn」——跨天归档重结算该天时靠 carry.prev 幂等，避免链断裂。
-    function recomputeCarryChain() {
-      const now = new Date();
-      const y = now.getFullYear(), m = now.getMonth() + 1;
-      const todayD = now.getDate();
-      if (todayD <= 1) return; // 今天为当月 1 号：无历史天，不写 carry
-      const chain = computePerfChain(y, m);
-      const settledKey = chain[dateKeyOf(y, m, todayD - 1)].carryOut.date; // 最后一个有数据的结算日
-      if (!settledKey) return; // 本月历史无业绩数据：不覆盖在线结算结果
-      const carryOut = chain[settledKey].carryOut;
-      const carryIn = chain[settledKey].carryIn;
-      const prevStored = carryIn && (carryIn.shop > 0 || Object.keys(carryIn.persons || {}).some(n => (carryIn.persons[n] || 0) > 0))
-        ? { date: carryIn.date, shop: carryIn.shop, persons: carryIn.persons }
-        : undefined;
-      localStorage.setItem('report_carry', JSON.stringify({
-        date: settledKey,
-        shop: carryOut.shop,
-        persons: carryOut.persons,
-        prev: prevStored,
-      }));
-    }
-
-    // 查看/导出用：链 + 计划 + 实际汇总；今天行取实时录入（有赞 + 每人业绩）。
-    // 今天有实时输入时按实时数据试算当天差额（与复制报表时结算口径一致）。
-    function perfMonthData(y, m) {
-      syncSalesInputs();
-      const now = new Date();
-      const isCurMonth = y === now.getFullYear() && m === now.getMonth() + 1;
-      const todayKey = dateKey();
-      const chain = computePerfChain(y, m);
-      const hist = loadHistory();
-      const list = [];
-      for (let d = 1; d <= daysInMonth(y, m); d++) {
-        const key = dateKeyOf(y, m, d);
-        const c = chain[key];
-        let actual = hist[key] || null;
-        let carryOut = c.carryOut;
-        const isToday = isCurMonth && key === todayKey;
-        if (isToday) {
-          const shopVal = (document.getElementById('youzanAmount') || { value: '' }).value.trim();
-          const persons = {};
-          let hasLive = !!shopVal;
-          state.sales.persons.forEach(p => {
-            if (p.isRest) return;
-            if (p.sales !== '') { persons[p.name] = String(p.sales); hasLive = true; }
-          });
-          if (hasLive) {
-            actual = { shop: shopVal || '0', persons };
-            const personActuals = {};
-            state.sales.persons.forEach(p => { personActuals[p.name] = p; });
-            const out = settleStep(c.plan, c.carryIn, true, shopVal || '0', personActuals, false);
-            carryOut = { date: key, shop: out.shop, persons: out.persons };
-          } else {
-            actual = null;
-          }
-        }
-        list.push({ key, d, isToday, actual, plan: c.plan, carryIn: c.carryIn, eff: c.eff, carryOut });
-      }
-      return list;
-    }
-
     function loadTargetsAll() {
       try {
         return JSON.parse(localStorage.getItem('report_targets')) || {};
       } catch (e) { return {}; }
-    }
-
-    function getTodayTargets() {
-      // 严格按日期匹配：当天有数据就用当天的，没有则视为未设置（不继承）
-      const all = loadTargetsAll();
-      return all[dateKey()] || { shop: '', persons: {} };
     }
 
     function dateKeyOf(y, m, d) {
@@ -2272,55 +1849,6 @@ ${salesLines}`;
       return { byDate, warnings, dateCol };
     }
 
-    // ===== 原始表解析（业绩版）：自动找日期列，第5列=门店业绩（店铺总业绩） =====
-    function parseRawActuals(text, year, month) {
-      const warnings = [];
-      const byDate = {};
-      const rows = text.split(/\r?\n/).map(r => r.trim()).filter(r => r);
-      if (rows.length < 2) {
-        return { byDate, warnings: ['内容太短：请粘贴含表头的完整表格（至少两行）'] };
-      }
-      const splitCells = row => row.includes('\t')
-        ? row.split('\t').map(c => c.trim())
-        : row.split(/[,，]/).map(c => c.trim());
-      const grid = rows.map(splitCells);
-      const width = grid.reduce((m, r) => Math.max(m, r.length), 0);
-
-      // 1) 自动识别日期列：各列中能解析为日期的格数最多的那一列
-      let dateCol = -1, best = 0;
-      for (let c = 0; c < width; c++) {
-        let cnt = 0;
-        grid.forEach(r => { if (c < r.length && parseDateCell(r[c], year, month) !== null) cnt++; });
-        if (cnt > best) { best = cnt; dateCol = c; }
-      }
-      if (best < 2) {
-        return { byDate, warnings: ['未找到日期列：请确认表格含日期（如 8月1日 / 8/1 / 1日），并选对年月'] };
-      }
-
-      // 2) 逐行：日期列→日期，第5列(索引4)→门店业绩
-      let skipped = 0;
-      grid.forEach((cells) => {
-        const d = parseDateCell(cells[dateCol] || '', year, month);
-        if (!d) {
-          // 日期无法识别（如合并单元格导致为空）：第5列有数字则提示
-          if (cleanNum(cells[4]) !== null) skipped++;
-          return;
-        }
-        const shop = cleanNum(cells[4]);
-        if (shop === null) return;
-        const key = dateKeyOf(d.y, d.m, d.d);
-        if (!byDate[key]) byDate[key] = { shop: '', persons: {} };
-        byDate[key].shop = String(shop);
-      });
-      if (skipped > 0) {
-        warnings.push(skipped + ' 行日期无法识别或为空（可能是合并单元格），已跳过');
-      }
-      if (Object.keys(byDate).length === 0) {
-        return { byDate, warnings: warnings.concat(['未解析出门店业绩：请确认第 5 列为门店业绩']) };
-      }
-      return { byDate, warnings, dateCol };
-    }
-
     // 解析日期格：支持 8月1日 / 2026/8/1 / 8-1 / 8.1 / 1 / 1号
     function parseDateCell(cell, year, month) {
       if (!cell) return null;
@@ -2360,18 +1888,23 @@ ${salesLines}`;
     function renderSalesList() {
       syncSalesInputs();
       const container = document.getElementById('salesList');
+      const todayCarry = parseFloat(((loadTargetsAll()[dateKey()] || {}).carry) || '') || 0;
       let html = '';
-      const hint = carryHintHtml();
-      if (hint) html += hint;
       state.sales.persons.forEach((p, i) => {
         const target = state.targets.persons[p.name];
         const rate = p.isRest ? '' : computeRate(p.sales, target);
         const hit = !p.isRest && parseFloat(target) > 0 && parseFloat(p.sales) >= parseFloat(target);
+        // 目标徽章：休息显示「休」，有目标显示最终目标（含追补分摊时橙色），无目标「未设置」
+        const tgtTxt = p.isRest ? '休' : (target ? '目标 ' + target : '未设置');
+        const hasCarry = todayCarry > 0 && !p.isRest && !!target;
         html += `<div class="rest-row">
           <span class="field-name">${escapeHtml(p.name)}</span>
           <button class="btn-rest${p.isRest ? ' active' : ''}" id="restBtn${i}" onclick="toggleRest(${i})">${p.isRest ? '休 ✓' : '休'}</button>
-          <input type="text" inputmode="decimal" id="salesInput${i}" value="${p.isRest ? '' : p.sales}" placeholder="${p.isRest ? '休息' : '业绩'}" ${p.isRest ? 'disabled' : ''} onblur="saveSalesVal(${i})" oninput="updateRateDisplay(${i})">
-          <span class="rate-badge${hit ? ' hit' : ''}" id="rateBadge${i}">${rate}</span>
+          <input type="text" inputmode="decimal" id="salesInput${i}" value="${p.isRest ? '' : escapeHtml(p.sales)}" placeholder="${p.isRest ? '休息' : '业绩'}" ${p.isRest ? 'disabled' : ''} onblur="saveSalesVal(${i})" oninput="updateRateDisplay(${i})">
+          <span class="tgt-badge">
+            <span class="tgt-val${hasCarry ? ' has-carry' : ''}">${tgtTxt}</span>
+            <span class="rate-badge${hit ? ' hit' : ''}" id="rateBadge${i}">${rate}</span>
+          </span>
           <button class="member-delete" onclick="deletePerson(${i})">✕</button>
         </div>`;
       });
@@ -2399,21 +1932,6 @@ ${salesLines}`;
       if (hit) badge.classList.add('hit'); else badge.classList.remove('hit');
     }
 
-    // 追补提示：本月挂起的差额（店铺 + 每人），全部为 0 时不显示
-    function carryHintHtml() {
-      const carry = loadCarry();
-      if (!carry || !carryAppliesTo(carry, dateKey())) return '';
-      const parts = [];
-      if (carry.shop > 0) parts.push('店铺+' + fmtNum(carry.shop));
-      const names = state.sales.persons.map(p => p.name);
-      Object.keys(carry.persons || {}).forEach(n => {
-        const v = carry.persons[n];
-        if (v > 0 && names.includes(n)) parts.push(n + '+' + fmtNum(v));
-      });
-      if (parts.length === 0) return '';
-      return '<div class="carry-hint">追补：' + parts.join('｜') + '</div>';
-    }
-
     function saveSalesVal(index) {
       const p = state.sales.persons[index];
       if (!p || p.isRest) return;
@@ -2439,21 +1957,15 @@ ${salesLines}`;
       state.sales.persons.push({ name, isRest: false, sales: '' });
       saveSales();
       input.value = '';
-      state.targets = getTodayEffTargets(); // 新销售补上追补后的生效目标
+      refreshTodayTargets(); // 新销售参与追补均分
       renderSalesList();
     }
 
     function deletePerson(index) {
-      const name = state.sales.persons[index].name;
       syncSalesInputs();
       state.sales.persons.splice(index, 1);
       saveSales();
-      // 清理该人挂起的追补差额
-      const carry = loadCarry();
-      if (carry && carry.persons && carry.persons[name]) {
-        delete carry.persons[name];
-        localStorage.setItem('report_carry', JSON.stringify(carry));
-      }
+      refreshTodayTargets(); // 上班人数变了，分摊目标要重算
       renderSalesList();
     }
 
@@ -2462,26 +1974,8 @@ ${salesLines}`;
       p.isRest = !p.isRest;
       p.sales = '';
       saveSales();
-
-      const btn = document.getElementById('restBtn' + index);
-      const input = document.getElementById('salesInput' + index);
-      const badge = document.getElementById('rateBadge' + index);
-
-      if (p.isRest) {
-        btn.textContent = '休 ✓';
-        btn.classList.add('active');
-        input.value = '';
-        input.disabled = true;
-        input.placeholder = '休息';
-        badge.textContent = '';
-        badge.classList.remove('hit');
-      } else {
-        btn.textContent = '休';
-        btn.classList.remove('active');
-        input.disabled = false;
-        input.placeholder = '业绩';
-        updateRateDisplay(index);
-      }
+      refreshTodayTargets(); // 上班人数变了，全部人的分摊目标都要重算
+      renderSalesList();     // 全量重渲染（renderSalesList 开头 syncSalesInputs 跳过休息者，不会复活已清空值）
     }
 
     function escapeHtml(str) {
