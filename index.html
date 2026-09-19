@@ -1230,7 +1230,7 @@
         const allEqual = vals.length === names.length && vals.every(v => v === vals[0]);
         html += `<div class="input-row">
           <span class="field-name">每人目标</span>
-          <input type="text" inputmode="numeric" id="personTargetAllInput" value="${escapeHtml(allEqual ? vals[0] : '')}" placeholder="每人相同">
+          <input type="text" inputmode="numeric" id="personTargetAllInput" value="${escapeHtml(allEqual ? vals[0] : '')}" placeholder="留空=自动均分">
           <span class="unit">元</span>
         </div>`;
         html += `<div class="apply-hint">应用于 ${names.length} 人：${escapeHtml(names.join('、'))}</div>`;
@@ -1261,20 +1261,24 @@
       const plan = { shop: shopInput ? shopInput.value.trim() : '', persons: dayTargets.persons };
       const roster = state.sales.persons.map(p => ({ name: p.name, isRest: selKey === dateKey() ? p.isRest : false }));
       const eff = effDayTargets(plan, carryStr, roster);
+      const total = parseFloat(eff.shop) || 0;
+      const workingRoster = roster.filter(p => !p.isRest);
+      const restRoster = roster.filter(p => p.isRest);
+      const manual = workingRoster.filter(p => plan.persons[p.name] !== undefined && plan.persons[p.name] !== '');
+      const autoCount = workingRoster.length - manual.length;
       const parts = ['店铺 ' + (plan.shop || '0') + ' + 追补 ' + carryStr + ' = 生效 ' + (eff.shop || '—')];
-      roster.forEach(p => {
-        const base = plan.persons[p.name];
-        if (p.isRest) {
-          if (base) parts.push(p.name + ' 休·不分摊');
-          return;
-        }
-        if (eff.persons[p.name] || base) {
-          parts.push(p.name + ' ' + (base || '0') + '+' + fmtNum(eff.share) + '=' + (eff.persons[p.name] || '0'));
-        }
-      });
+      if (workingRoster.length === 0) {
+        parts.push('全员休息，个人无目标');
+      } else if (autoCount > 0) {
+        parts.push('上班 ' + workingRoster.length + ' 人：每人 (' + (plan.shop || '0') + '+' + carryStr + ')÷' + workingRoster.length + '=' + fmtNum(eff.share));
+        manual.forEach(p => parts.push(p.name + ' 手填 ' + plan.persons[p.name]));
+      } else {
+        manual.forEach(p => parts.push(p.name + ' 手填 ' + plan.persons[p.name]));
+      }
+      restRoster.forEach(p => parts.push(p.name + ' 休·不分摊'));
       let html = '<div class="carry-hint">追补均分：' + parts.map(escapeHtml).join('｜') + '</div>';
-      if (eff.share * eff.working !== parseFloat(carryStr)) {
-        html += '<div class="apply-hint warn">⚠ 分摊四舍五入到整数，各人合计可能与追补额略有出入</div>';
+      if (autoCount > 0 && eff.share * eff.working !== total) {
+        html += '<div class="apply-hint warn">⚠ 分摊四舍五入到整数，各人合计可能与(店铺目标+追补)略有出入</div>';
       }
       box.innerHTML = html;
     }
@@ -1541,16 +1545,12 @@
       // 同步业绩输入
       syncSalesInputs();
 
-      // 销售达成率（休息人员显示"休"；日目标为最终目标，含追补时标注）
-      const todayPlan = loadTargetsAll()[dateKey()] || { shop: '', persons: {} };
-      const todayCarry = parseFloat(todayPlan.carry || '') || 0;
+      // 销售达成率（休息人员显示"休"；日目标直接输出最终目标）
       const salesLines = state.sales.persons
         .map(p => {
           if (p.isRest) return `${p.name}：休`;
           const t = state.targets.persons[p.name];
-          const plan = todayPlan.persons[p.name];
-          const added = t && plan ? parseFloat(t) - (parseFloat(plan) || 0) : 0;
-          return `${p.name}：\n日目标:${t ? t + (added > 0 ? '（含追补' + added + '）' : '') : '未设置'} 完成率：${computeRate(p.sales, t)}`;
+          return `${p.name}：\n日目标:${t ? t : '未设置'} 完成率：${computeRate(p.sales, t)}`;
         })
         .join('\n');
 
@@ -1574,7 +1574,7 @@
 企微订单数：${weworkCount}单
 
 当日营业额总计：${totalAmount}元
-今日目标：${shopTarget ? shopTarget + (todayCarry > 0 ? '（含追补' + todayCarry + '）' : '') : '未设置'}
+今日目标：${shopTarget ? shopTarget : '未设置'}
 今日完成率：${computeRate(totalAmount, shopTarget)}
 
 ${salesLines}`;
@@ -1640,24 +1640,26 @@ ${salesLines}`;
 
     // ==================== 手动追补均分 ====================
     // 店长按天填写「追补店业绩」金额（存在当天目标配置的 carry 字段，字符串）。
-    // 店铺生效目标 = 店铺目标 + 追补；每人最终目标 = 原个人目标 + 追补 ÷ 上班人数（四舍五入到整数）。
-    // 上班人数 = roster 中未休息人数；休息的人保持原目标不分摊；全休息/0 人则不分摊。
+    // 店铺生效目标 = 店铺目标 + 追补；每人最终目标 = (店铺目标 + 追补) ÷ 上班人数（四舍五入到整数）。
+    // 「每人目标」输入框手填了值则以手填为准（手动覆盖）；休息的人不分摊、不生成条目。
     // 今天用实际休息勾选，非今天按全员上班估算 —— 由调用方构造 roster 传入（函数保持纯）。
     function effDayTargets(plan, carryStr, roster) {
       const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
       const carry = parseFloat(carryStr) || 0;
+      const total = Math.round(num(plan.shop) + carry);
       const working = roster.filter(p => !p.isRest).length;
-      const share = working > 0 ? Math.round(carry / working) : 0;
+      const share = working > 0 ? Math.round(total / working) : 0;
       const eff = { shop: '', persons: {}, working, share };
       if (num(plan.shop) > 0 || carry > 0) {
-        eff.shop = String(Math.round(num(plan.shop) + carry));
+        eff.shop = String(total);
       }
       roster.forEach(p => {
-        const base = num(plan.persons[p.name]);
-        const final = base + (p.isRest ? 0 : share);
-        // 原目标已设（即使为 0）或有分摊额，才生成条目；否则视为未设置
-        if (final > 0 || (plan.persons[p.name] !== undefined && plan.persons[p.name] !== '')) {
-          eff.persons[p.name] = String(Math.round(final));
+        if (p.isRest) return;
+        const manual = plan.persons[p.name];
+        if (manual !== undefined && manual !== '') {
+          eff.persons[p.name] = String(Math.round(num(manual))); // 手填覆盖
+        } else if (total > 0) {
+          eff.persons[p.name] = String(share); // 自动均分
         }
       });
       return eff;
