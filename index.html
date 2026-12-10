@@ -2728,6 +2728,10 @@ ${salesLines}`;
       document.getElementById('bDayRate').textContent =
         (goal && bNum(goal) > 0) ? computeRate(sales, goal) : '—';
 
+      // 今天：先把当前值落进档案，保证月累计一定算上今天
+      // （当日业绩可能是在交班报表里填的，打开本页时也要自动计入）
+      if (bKeyOf(state.bDate) === dateKey()) bSaveRecord();
+
       // 本月累计：月初校准基数 + 当月所有天的档案
       const totals = bMonthTotals();
       document.getElementById('bMonthSales').textContent = bFmt(totals.sales) + ' 元';
