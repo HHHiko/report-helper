@@ -978,6 +978,24 @@
       text-align: right;
       margin-top: 4px;
     }
+    .b-rate-hint.muted { color: #bbb; }
+    .calib-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 12px;
+      font-size: 13px;
+      color: #666;
+    }
+    .calib-check input { width: 16px; height: 16px; }
+    .app-ver {
+      position: absolute;
+      right: 10px;
+      top: calc(6px + env(safe-area-inset-top));
+      font-size: 10px;
+      color: #ddd;
+      letter-spacing: 0.5px;
+    }
 
     /* ========== 月累计业绩校准弹层 ========== */
     .calib-line {
@@ -1079,6 +1097,7 @@
       <button class="page-tab active" id="tabBtnA" onclick="switchPage('A')">交班报表</button>
       <button class="page-tab" id="tabBtnB" onclick="switchPage('B')">个人业绩</button>
     </div>
+    <span class="app-ver">v15</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -2688,18 +2707,27 @@ ${salesLines}`;
 
     function bMonthTotals() {
       const mk = bMonthOf(state.bDate);
+      const dayKey = bKeyOf(state.bDate);
       const all = bReadJSON(B_KEY.daily, {});
-      let archive = 0, atvArchive = 0;
+      let archive = 0, atvArchive = 0, days = 0, today = 0, todayAtv = 0;
       Object.keys(all).forEach(function (k) {
         if (k.slice(0, 7) !== mk) return;
+        days++;
         archive += bNum(all[k].sales);
         atvArchive += bNum(all[k].atv);
+        if (k === dayKey) {
+          today += bNum(all[k].sales);
+          todayAtv += bNum(all[k].atv);
+        }
       });
       const base = bMonthBase();
       const baseAtv = bMonthBaseAtv();
       return {
         archive: archive,
         atvArchive: atvArchive,
+        days: days,
+        today: today,
+        todayAtv: todayAtv,
         base: base,
         baseAtv: baseAtv,
         sales: base + archive,
@@ -2739,15 +2767,14 @@ ${salesLines}`;
 
       const hint = document.getElementById('bMonthBaseHint');
       const hintParts = [];
-      if (totals.base !== 0) hintParts.push('业绩基数 ' + bFmt(totals.base) + ' 元');
+      if (totals.base !== 0) hintParts.push('月初校准 ' + bFmt(totals.base) + ' 元');
       if (totals.baseAtv !== 0) hintParts.push('客单量基数 ' + bFmt(totals.baseAtv) + ' 笔');
-      if (hintParts.length) {
-        hint.style.display = 'block';
-        hint.textContent = '含月初校准：' + hintParts.join('／') + '（每日记录另加）';
-      } else {
-        hint.style.display = 'none';
-        hint.textContent = '';
-      }
+      const isTodayView = bKeyOf(state.bDate) === dateKey();
+      const dayPart = '本月 ' + totals.days + ' 天记录' +
+        (isTodayView ? '（今天 ' + bFmt(totals.today) + ' 元）' : '');
+      hint.textContent = hintParts.length ? hintParts.join(' ＋ ') + ' ＋ ' + dayPart : dayPart;
+      hint.className = 'b-rate-hint' + (hintParts.length ? '' : ' muted');
+      hint.style.display = 'block';
 
       const mt = bNum(bCurrentMonthTarget());
       document.getElementById('bMonthRate').textContent =
@@ -2778,12 +2805,15 @@ ${salesLines}`;
           <input type="text" inputmode="numeric" id="calibAtvInput" value="${escapeHtml(bFmt(totals.atv))}">
           <span class="unit">笔</span>
         </div>
+        <label class="calib-check">
+          <input type="checkbox" id="calibInclToday" checked onchange="bRenderCalibPreview()">
+          <span>这个总数已经包含当天（业绩 ${bFmt(totals.today)} 元 / 客单量 ${bFmt(totals.todayAtv)} 笔）</span>
+        </label>
         <div id="calibPreview"></div>
         <div class="calib-note">
-          填你知道的「截至今天的月累计总数」，业绩和客单量都能单独校准；
-          保存后程序会倒推月初基数：<br>
-          月初基数 ＝ 你填的总数 － 本月每日记录<br>
-          之后每天照常填，累计 ＝ 基数 ＋ 每日记录，不会重复计算。
+          填你知道的「截至当天的月累计总数」，业绩和客单量都能单独校准；<br>
+          如果这个总数里已经算过当天，就勾上上面的选项；<br>
+          月初基数 ＝ 你填的总数 － 本月每日记录。之后累计 ＝ 基数 ＋ 每日记录，不会重复。
           <br>（${y}年${m}月）
         </div>
         <button class="btn-calib-clear" onclick="clearCalib()">清除校准，改为纯每日累加</button>
@@ -2799,16 +2829,20 @@ ${salesLines}`;
       const aIn = document.getElementById('calibAtvInput');
       if (!box || !sIn || !aIn) return;
       const totals = bMonthTotals();
+      const incl = document.getElementById('calibInclToday')
+        ? document.getElementById('calibInclToday').checked : true;
+      const baseArchive = incl ? totals.archive : totals.archive - totals.today;
+      const baseAtvArchive = incl ? totals.atvArchive : totals.atvArchive - totals.todayAtv;
       const parts = [];
       const sv = sIn.value.trim();
       const av = aIn.value.trim();
       if (sv) {
-        parts.push('业绩基数 ' + bFmt(bNum(sv) - totals.archive) +
-          ' 元 ＝ ' + bFmt(bNum(sv)) + ' － ' + bFmt(totals.archive));
+        parts.push('业绩基数 ' + bFmt(bNum(sv) - baseArchive) +
+          ' 元 ＝ ' + bFmt(bNum(sv)) + ' － ' + bFmt(baseArchive));
       }
       if (av) {
-        parts.push('客单量基数 ' + bFmt(bNum(av) - totals.atvArchive) +
-          ' 笔 ＝ ' + bFmt(bNum(av)) + ' － ' + bFmt(totals.atvArchive));
+        parts.push('客单量基数 ' + bFmt(bNum(av) - baseAtvArchive) +
+          ' 笔 ＝ ' + bFmt(bNum(av)) + ' － ' + bFmt(baseAtvArchive));
       }
       box.innerHTML = parts.length ? '<div class="carry-hint">' + parts.join('<br>') + '</div>' : '';
     }
@@ -2817,19 +2851,23 @@ ${salesLines}`;
       const sIn = document.getElementById('calibInput');
       const aIn = document.getElementById('calibAtvInput');
       if (!sIn) return;
+      const incl = document.getElementById('calibInclToday')
+        ? document.getElementById('calibInclToday').checked : true;
       const totals = bMonthTotals();
       const mk = bMonthOf(state.bDate);
+      const baseArchive = incl ? totals.archive : totals.archive - totals.today;
+      const baseAtvArchive = incl ? totals.atvArchive : totals.atvArchive - totals.todayAtv;
 
       const salesBase = bReadJSON(B_KEY.monthBase, {});
       const sv = sIn.value.trim();
-      if (!sv || bNum(sv) === totals.archive) delete salesBase[mk];
-      else salesBase[mk] = bFmt(bNum(sv) - totals.archive);
+      if (!sv || bNum(sv) === baseArchive) delete salesBase[mk];
+      else salesBase[mk] = bFmt(bNum(sv) - baseArchive);
       bWriteJSON(B_KEY.monthBase, salesBase);
 
       const atvBase = bReadJSON(B_KEY.monthBaseAtv, {});
       const av = aIn ? aIn.value.trim() : '';
-      if (!av || bNum(av) === totals.atvArchive) delete atvBase[mk];
-      else atvBase[mk] = bFmt(bNum(av) - totals.atvArchive);
+      if (!av || bNum(av) === baseAtvArchive) delete atvBase[mk];
+      else atvBase[mk] = bFmt(bNum(av) - baseAtvArchive);
       bWriteJSON(B_KEY.monthBaseAtv, atvBase);
 
       bRenderComputed();
