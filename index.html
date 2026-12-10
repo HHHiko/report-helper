@@ -972,6 +972,44 @@
     }
     .b-rate-row strong { font-size: 15px; color: #333; font-weight: 600; }
     .b-rate-row strong.muted { color: #bbb; font-weight: 500; }
+    .b-rate-hint {
+      font-size: 12px;
+      color: #ad6800;
+      text-align: right;
+      margin-top: 4px;
+    }
+
+    /* ========== 月累计业绩校准弹层 ========== */
+    .calib-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+      font-size: 14px;
+      color: #666;
+    }
+    .calib-line strong { font-size: 15px; color: #333; font-weight: 600; }
+    .calib-note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fafafa;
+      border: 1px dashed #e5e5e5;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #888;
+    }
+    .btn-calib-clear {
+      width: 100%;
+      height: 40px;
+      margin-top: 12px;
+      border: 1px solid #e0e0e0;
+      border-radius: 10px;
+      background: #fff;
+      color: #999;
+      font-size: 14px;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -1124,7 +1162,10 @@
       <div class="card">
         <div class="card-label">
           <span class="left"><span class="icon-dot"></span>本月累计</span>
-          <span class="right" id="bMonthLabel">本月</span>
+          <span class="right">
+            <span id="bMonthLabel">本月</span>
+            <button class="btn-target-set" onclick="openCalib()">⚙ 校准</button>
+          </span>
         </div>
         <div class="input-row">
           <span class="field-name">月目标业绩</span>
@@ -1132,12 +1173,18 @@
           <span class="unit">元</span>
         </div>
         <div class="b-rate-row"><span>月累计业绩</span><strong id="bMonthSales">0 元</strong></div>
+        <div class="b-rate-hint" id="bMonthBaseHint" style="display:none"></div>
         <div class="b-rate-row"><span>月达成率</span><strong id="bMonthRate">—</strong></div>
         <div class="b-rate-row"><span>月累计客单量</span><strong id="bMonthAtv">0 笔</strong></div>
       </div>
 
     </div>
   </section>
+
+  <!-- 个人业绩页底部按钮 -->
+  <div class="btn-area" id="btnAreaB" style="display:none">
+    <button class="btn-copy" onclick="copyBReport()">📋 复制今日业绩</button>
+  </div>
 
   <!-- Toast -->
   <div class="toast" id="toast"></div>
@@ -1270,6 +1317,8 @@
       } else if (type === 'target') {
         title.textContent = '目标设置';
         state.targetTab = 'day';
+      } else if (type === 'bcalib') {
+        title.textContent = '月累计业绩校准';
       }
 
       renderModalBody();
@@ -1301,6 +1350,8 @@
           const saved = autoSaveDayInputs();
           if (saved) showToast('✅ 已保存 ' + state.targetSel.m + '月' + state.targetSel.d + '日 目标');
         }
+      } else if (state.currentModal === 'bcalib') {
+        applyCalib();
       }
       closeModalDirect();
     }
@@ -1311,6 +1362,11 @@
 
       if (state.currentModal === 'target') {
         renderTargetModalBody();
+        return;
+      }
+
+      if (state.currentModal === 'bcalib') {
+        renderCalibBody();
         return;
       }
 
@@ -2205,6 +2261,7 @@ ${salesLines}`;
       document.getElementById('tabBtnA').classList.toggle('active', !isB);
       document.getElementById('tabBtnB').classList.toggle('active', isB);
       document.getElementById('btnAreaA').style.display = isB ? 'none' : '';
+      document.getElementById('btnAreaB').style.display = isB ? '' : 'none';
       // 切到个人业绩页时重新取一次交班报表的数据，保证两个页面对得上
       if (isB && state.bRec) bLoadDay();
       window.scrollTo(0, 0);
@@ -2217,6 +2274,7 @@ ${salesLines}`;
       profile: 'report_b_profile',       // { name }
       daily: 'report_b_daily',          // { '2026-12-10': { recv, deals, atv, atvManual, sales, goal, name } }
       monthTarget: 'report_b_month_target', // { '2026-12': '300000' }
+      monthBase: 'report_b_month_base',  // { '2026-12': '22434.1' } 月累计校准的月初基数
     };
 
     function bReadJSON(key, def) {
@@ -2356,7 +2414,8 @@ ${salesLines}`;
     }
 
     function bRenderMeta() {
-      const isToday = bKeyOf(state.bDate) === dateKey();      const m = state.bDate.getMonth() + 1;
+      const isToday = bKeyOf(state.bDate) === dateKey();
+      const m = state.bDate.getMonth() + 1;
       const d = state.bDate.getDate();
       document.getElementById('bDateLabel').textContent =
         m + '月' + d + '日' + (isToday ? '（今天）' : '');
@@ -2365,15 +2424,34 @@ ${salesLines}`;
       document.getElementById('bMonthLabel').textContent = m + '月';
     }
 
+    // ---- 本月合计 = 月初校准基数 + 当月每日档案 ----
+    function bMonthBase() {
+      const all = bReadJSON(B_KEY.monthBase, {});
+      return bNum(all[bMonthOf(state.bDate)] || '');
+    }
+
+    function bMonthTotals() {
+      const mk = bMonthOf(state.bDate);
+      const all = bReadJSON(B_KEY.daily, {});
+      let archive = 0, atv = 0;
+      Object.keys(all).forEach(function (k) {
+        if (k.slice(0, 7) !== mk) return;
+        archive += bNum(all[k].sales);
+        atv += bNum(all[k].atv);
+      });
+      const base = bMonthBase();
+      return { archive: archive, base: base, sales: base + archive, atv: atv };
+    }
+
     // ---- 计算与显示（只改文字，不动输入框，避免打断输入）----
     function bRenderComputed() {
       const r = state.bRec;
       const recv = bNum(r.recv);
       const deals = bNum(r.deals);
 
-      // 转化率 = 成交笔数 ÷ 接待组数
+      // 转化率 = 成交笔数 ÷ 接待组数（整数百分比，与报表模板一致）
       document.getElementById('bConv').textContent =
-        recv > 0 ? (deals / recv * 100).toFixed(1) + '%' : '—';
+        recv > 0 ? Math.round(deals / recv * 100) + '%' : '—';
 
       // 日目标 / 当日达成率：直接取交班报表里该人的最终目标（含追补均分）
       const goal = bCurrentGoal();
@@ -2386,21 +2464,138 @@ ${salesLines}`;
       document.getElementById('bDayRate').textContent =
         (goal && bNum(goal) > 0) ? computeRate(sales, goal) : '—';
 
-      // 本月累计：当月所有天的档案相加
-      const mk = bMonthOf(state.bDate);
-      const all = bReadJSON(B_KEY.daily, {});
-      let ms = 0, ma = 0;
-      Object.keys(all).forEach(function (k) {
-        if (k.slice(0, 7) !== mk) return;
-        ms += bNum(all[k].sales);
-        ma += bNum(all[k].atv);
-      });
-      document.getElementById('bMonthSales').textContent = bFmt(ms) + ' 元';
-      document.getElementById('bMonthAtv').textContent = bFmt(ma) + ' 笔';
+      // 本月累计：月初校准基数 + 当月所有天的档案
+      const totals = bMonthTotals();
+      document.getElementById('bMonthSales').textContent = bFmt(totals.sales) + ' 元';
+      document.getElementById('bMonthAtv').textContent = bFmt(totals.atv) + ' 笔';
+
+      const hint = document.getElementById('bMonthBaseHint');
+      if (totals.base !== 0) {
+        hint.style.display = 'block';
+        hint.textContent = '含月初校准 ' + bFmt(totals.base) + ' 元（每日记录另加）';
+      } else {
+        hint.style.display = 'none';
+        hint.textContent = '';
+      }
 
       const mt = bNum(bCurrentMonthTarget());
       document.getElementById('bMonthRate').textContent =
-        mt > 0 ? Math.round(ms / mt * 100) + '%' : '—';
+        mt > 0 ? Math.round(totals.sales / mt * 100) + '%' : '—';
+    }
+
+    // ---- 月累计校准：直接填「截至今天的月累计总数」，程序倒推月初基数 ----
+    function openCalib() {
+      bSaveRecord(); // 先落盘，保证合计里已经算上今天
+      openModal('bcalib');
+    }
+
+    function renderCalibBody() {
+      const body = document.getElementById('modalBody');
+      const totals = bMonthTotals();
+      const y = state.bDate.getFullYear();
+      const m = state.bDate.getMonth() + 1;
+      body.innerHTML = `
+        <div class="calib-line"><span>本月每日记录合计</span><strong>${bFmt(totals.archive)} 元</strong></div>
+        <div class="calib-line"><span>当前月累计显示</span><strong>${bFmt(totals.sales)} 元</strong></div>
+        <div class="input-row" style="margin-top:14px">
+          <span class="field-name">累计总数</span>
+          <input type="text" inputmode="decimal" id="calibInput" value="${escapeHtml(bFmt(totals.sales))}" placeholder="截至今天的累计">
+          <span class="unit">元</span>
+        </div>
+        <div id="calibPreview"></div>
+        <div class="calib-note">
+          填你知道的「截至今天的月累计总数」，保存后程序会倒推月初基数：<br>
+          月初基数 ＝ 累计总数 － 本月每日记录合计<br>
+          之后每天照常填，月累计 ＝ 月初基数 ＋ 每日记录，不会重复计算。
+          <br>（${y}年${m}月）
+        </div>
+        <button class="btn-calib-clear" onclick="clearCalib()">清除校准，改为纯每日累加</button>
+      `;
+      const input = document.getElementById('calibInput');
+      input.addEventListener('input', bRenderCalibPreview);
+      bRenderCalibPreview();
+    }
+
+    function bRenderCalibPreview() {
+      const box = document.getElementById('calibPreview');
+      const input = document.getElementById('calibInput');
+      if (!box || !input) return;
+      const v = input.value.trim();
+      if (!v) { box.innerHTML = ''; return; }
+      const totals = bMonthTotals();
+      const base = bNum(v) - totals.archive;
+      box.innerHTML = '<div class="carry-hint">月初基数将记为 ' + bFmt(base) +
+        ' 元 ＝ ' + bFmt(bNum(v)) + ' － ' + bFmt(totals.archive) + '（本月每日记录）</div>';
+    }
+
+    function applyCalib() {
+      const input = document.getElementById('calibInput');
+      if (!input) return;
+      const v = input.value.trim();
+      const all = bReadJSON(B_KEY.monthBase, {});
+      const mk = bMonthOf(state.bDate);
+      if (!v) {
+        delete all[mk];
+      } else {
+        const totals = bMonthTotals();
+        const base = bNum(v) - totals.archive;
+        if (base === 0) delete all[mk];
+        else all[mk] = bFmt(base);
+      }
+      bWriteJSON(B_KEY.monthBase, all);
+      bRenderComputed();
+      showToast(v ? '✅ 月累计已校准' : '已清除校准');
+    }
+
+    function clearCalib() {
+      const all = bReadJSON(B_KEY.monthBase, {});
+      delete all[bMonthOf(state.bDate)];
+      bWriteJSON(B_KEY.monthBase, all);
+      bRenderComputed();
+      closeModalDirect();
+      showToast('已清除校准，月累计改为纯每日累加');
+    }
+
+    // ---- 导出：按店长给的模板输出 ----
+    function bReportText() {
+      const r = state.bRec;
+      const totals = bMonthTotals();
+      const recv = bNum(r.recv);
+      const deals = bNum(r.deals);
+      const conv = recv > 0 ? Math.round(deals / recv * 100) + '%' : '—';
+      const goal = bCurrentGoal();
+      const dayRate = (goal && bNum(goal) > 0) ? computeRate(bNum(r.sales), goal) : '—';
+      const mt = bNum(bCurrentMonthTarget());
+      const monthRate = mt > 0 ? Math.round(totals.sales / mt * 100) + '%' : '—';
+      return [
+        '姓名：' + (state.bName || ''),
+        '接待组数：' + (r.recv || '0'),
+        '成交笔数：' + (r.deals || '0'),
+        '转化率：' + conv,
+        '当日业绩：' + bFmt(bNum(r.sales)),
+        '当日业绩达成率：' + dayRate,
+        '月累计业绩：' + bFmt(totals.sales),
+        '月达成率：' + monthRate,
+        '当日客单量：' + (r.atv || '0'),
+        '月累计客单量：' + bFmt(totals.atv),
+      ].join('\n');
+    }
+
+    function copyBReport() {
+      if (!state.bName) {
+        showToast('请先填写姓名');
+        return;
+      }
+      const text = bReportText();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () {
+          showToast('✅ 已复制，可粘贴到微信');
+        }).catch(function () {
+          fallbackCopy(text);
+        });
+      } else {
+        fallbackCopy(text);
+      }
     }
 
     // ---- 输入处理 ----
