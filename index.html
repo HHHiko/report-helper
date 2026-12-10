@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -1097,7 +1097,7 @@
       <button class="page-tab active" id="tabBtnA" onclick="switchPage('A')">交班报表</button>
       <button class="page-tab" id="tabBtnB" onclick="switchPage('B')">个人业绩</button>
     </div>
-    <span class="app-ver">v15</span>
+    <span class="app-ver">v16</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -2543,8 +2543,7 @@ ${salesLines}`;
       profile: 'report_b_profile',       // { name }
       daily: 'report_b_daily',          // { '2026-12-10': { recv, deals, atv, atvManual, sales, goal, name } }
       monthTarget: 'report_b_month_target', // { '2026-12': '300000' }
-      monthBase: 'report_b_month_base',  // { '2026-12': '22434.1' } 月累计业绩校准的月初基数
-      monthBaseAtv: 'report_b_month_base_atv', // { '2026-12': '122' } 月累计客单量校准的月初基数
+      monthBaseConfig: 'report_b_month_base2', // { '2026-12': { anchor: '2026-12-10', sales: '35212.1', atv: '136' } }
     };
 
     function bReadJSON(key, def) {
@@ -2694,44 +2693,54 @@ ${salesLines}`;
       document.getElementById('bMonthLabel').textContent = m + '月';
     }
 
-    // ---- 本月合计 = 月初校准基数 + 当月每日档案 ----
-    function bMonthBase() {
-      const all = bReadJSON(B_KEY.monthBase, {});
-      return bNum(all[bMonthOf(state.bDate)] || '');
+    // ---- 月累计：锚定「截至某天的总数」，之后每天自动累加 ----
+    // 存储：{ '2026-12': { anchor: '2026-12-10', sales: '35212.1', atv: '136' } }
+    // 算法：月累计 = 基准总数（含基准日）+ 基准日之后每天的记录
+    function bMonthConfig() {
+      const all = bReadJSON(B_KEY.monthBaseConfig, {});
+      return all[bMonthOf(state.bDate)] || null;
     }
 
-    function bMonthBaseAtv() {
-      const all = bReadJSON(B_KEY.monthBaseAtv, {});
-      return bNum(all[bMonthOf(state.bDate)] || '');
+    function bYesterdayKey() {
+      const t = new Date();
+      const y = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1);
+      return bKeyOf(y);
     }
 
     function bMonthTotals() {
       const mk = bMonthOf(state.bDate);
       const dayKey = bKeyOf(state.bDate);
       const all = bReadJSON(B_KEY.daily, {});
+      const cfg = bMonthConfig();
       let archive = 0, atvArchive = 0, days = 0, today = 0, todayAtv = 0;
+      let after = 0, afterAtv = 0, afterDays = 0;
       Object.keys(all).forEach(function (k) {
         if (k.slice(0, 7) !== mk) return;
+        const s = bNum(all[k].sales);
+        const a = bNum(all[k].atv);
+        archive += s;
+        atvArchive += a;
         days++;
-        archive += bNum(all[k].sales);
-        atvArchive += bNum(all[k].atv);
-        if (k === dayKey) {
-          today += bNum(all[k].sales);
-          todayAtv += bNum(all[k].atv);
-        }
+        if (k === dayKey) { today += s; todayAtv += a; }
+        if (cfg && k > cfg.anchor) { after += s; afterAtv += a; afterDays++; }
       });
-      const base = bMonthBase();
-      const baseAtv = bMonthBaseAtv();
+      const hasCfg = !!cfg;
+      const baseSales = hasCfg ? bNum(cfg.sales) : 0;
+      const baseAtv = hasCfg ? bNum(cfg.atv) : 0;
       return {
+        cfg: cfg,
         archive: archive,
         atvArchive: atvArchive,
         days: days,
         today: today,
         todayAtv: todayAtv,
-        base: base,
+        after: after,
+        afterAtv: afterAtv,
+        afterDays: afterDays,
+        baseSales: baseSales,
         baseAtv: baseAtv,
-        sales: base + archive,
-        atv: baseAtv + atvArchive,
+        sales: hasCfg ? baseSales + after : archive,
+        atv: hasCfg ? baseAtv + afterAtv : atvArchive,
       };
     }
 
@@ -2766,14 +2775,18 @@ ${salesLines}`;
       document.getElementById('bMonthAtv').textContent = bFmt(totals.atv) + ' 笔';
 
       const hint = document.getElementById('bMonthBaseHint');
-      const hintParts = [];
-      if (totals.base !== 0) hintParts.push('月初校准 ' + bFmt(totals.base) + ' 元');
-      if (totals.baseAtv !== 0) hintParts.push('客单量基数 ' + bFmt(totals.baseAtv) + ' 笔');
       const isTodayView = bKeyOf(state.bDate) === dateKey();
-      const dayPart = '本月 ' + totals.days + ' 天记录' +
-        (isTodayView ? '（今天 ' + bFmt(totals.today) + ' 元）' : '');
-      hint.textContent = hintParts.length ? hintParts.join(' ＋ ') + ' ＋ ' + dayPart : dayPart;
-      hint.className = 'b-rate-hint' + (hintParts.length ? '' : ' muted');
+      if (totals.cfg) {
+        const anchor = totals.cfg.anchor || '';
+        const label = parseInt(anchor.slice(5, 7), 10) + '/' + parseInt(anchor.slice(8, 10), 10);
+        hint.textContent = '基准 ' + bFmt(totals.baseSales) + '（截至 ' + label + '）＋ 之后 ' +
+          totals.afterDays + ' 天 ' + bFmt(totals.after) + ' 元';
+        hint.className = 'b-rate-hint';
+      } else {
+        hint.textContent = '本月 ' + totals.days + ' 天记录' +
+          (isTodayView ? '（今天 ' + bFmt(totals.today) + ' 元）' : '');
+        hint.className = 'b-rate-hint muted';
+      }
       hint.style.display = 'block';
 
       const mt = bNum(bCurrentMonthTarget());
@@ -2781,42 +2794,47 @@ ${salesLines}`;
         mt > 0 ? Math.round(totals.sales / mt * 100) + '%' : '—';
     }
 
-    // ---- 月累计校准：直接填「截至今天的月累计总数」，程序倒推月初基数 ----
+    // ---- 月累计校准：填「截至昨天」的月累计，今天起每天自动累加 ----
     function openCalib() {
-      bSaveRecord(); // 先落盘，保证合计里已经算上今天
+      if (bKeyOf(state.bDate) !== dateKey()) {
+        showToast('请先回到今天再校准');
+        return;
+      }
+      bSaveRecord(); // 先落盘，保证今天的数据在里面
       openModal('bcalib');
     }
 
     function renderCalibBody() {
       const body = document.getElementById('modalBody');
+      bSaveRecord();
       const totals = bMonthTotals();
-      const y = state.bDate.getFullYear();
-      const m = state.bDate.getMonth() + 1;
+      const anchor = totals.cfg ? totals.cfg.anchor : bYesterdayKey();
+      const aLabel = parseInt(anchor.slice(5, 7), 10) + '月' + parseInt(anchor.slice(8, 10), 10) + '日';
+      const todayLabel = (state.bDate.getMonth() + 1) + '月' + state.bDate.getDate() + '日';
+      // 预填「截至基准日」的累计：已有基准用基准值，否则用已记录里基准日及以前的部分
+      const baseSalesVal = totals.cfg ? totals.baseSales : (totals.archive - totals.today);
+      const baseAtvVal = totals.cfg ? totals.baseAtv : (totals.atvArchive - totals.todayAtv);
+
       body.innerHTML = `
-        <div class="calib-line"><span>本月每日记录</span><strong>${bFmt(totals.archive)} 元 / ${bFmt(totals.atvArchive)} 笔</strong></div>
-        <div class="calib-line"><span>当前累计显示</span><strong>${bFmt(totals.sales)} 元 / ${bFmt(totals.atv)} 笔</strong></div>
+        <div class="calib-line"><span>基准日</span><strong>${aLabel}（前一天）</strong></div>
+        <div class="calib-line"><span>今天 ${todayLabel} 业绩</span><strong>${bFmt(totals.today)} 元 / ${bFmt(totals.todayAtv)} 笔</strong></div>
         <div class="input-row" style="margin-top:14px">
-          <span class="field-name">业绩总数</span>
-          <input type="text" inputmode="decimal" id="calibInput" value="${escapeHtml(bFmt(totals.sales))}">
+          <span class="field-name">业绩累计</span>
+          <input type="text" inputmode="decimal" id="calibInput" value="${escapeHtml(bFmt(baseSalesVal))}">
           <span class="unit">元</span>
         </div>
         <div class="input-row">
-          <span class="field-name">客单量总数</span>
-          <input type="text" inputmode="numeric" id="calibAtvInput" value="${escapeHtml(bFmt(totals.atv))}">
+          <span class="field-name">客单量累计</span>
+          <input type="text" inputmode="numeric" id="calibAtvInput" value="${escapeHtml(bFmt(baseAtvVal))}">
           <span class="unit">笔</span>
         </div>
-        <label class="calib-check">
-          <input type="checkbox" id="calibInclToday" checked onchange="bRenderCalibPreview()">
-          <span>这个总数已经包含当天（业绩 ${bFmt(totals.today)} 元 / 客单量 ${bFmt(totals.todayAtv)} 笔）</span>
-        </label>
         <div id="calibPreview"></div>
         <div class="calib-note">
-          填你知道的「截至当天的月累计总数」，业绩和客单量都能单独校准；<br>
-          如果这个总数里已经算过当天，就勾上上面的选项；<br>
-          月初基数 ＝ 你填的总数 － 本月每日记录。之后累计 ＝ 基数 ＋ 每日记录，不会重复。
-          <br>（${y}年${m}月）
+          填「${aLabel} 为止」的月累计，之后每天自动 ＝ 前一天累计 ＋ 当天业绩。<br>
+          例：填 35212.1，今天业绩 3666 → 今天显示 38878.1，明天继续往后加。<br>
+          基准日之前的每日记录已经包含在这个数里，不会重复加。
         </div>
-        <button class="btn-calib-clear" onclick="clearCalib()">清除校准，改为纯每日累加</button>
+        <button class="btn-calib-clear" onclick="clearCalib()">清除，改为纯每日累加</button>
       `;
       document.getElementById('calibInput').addEventListener('input', bRenderCalibPreview);
       document.getElementById('calibAtvInput').addEventListener('input', bRenderCalibPreview);
@@ -2827,22 +2845,18 @@ ${salesLines}`;
       const box = document.getElementById('calibPreview');
       const sIn = document.getElementById('calibInput');
       const aIn = document.getElementById('calibAtvInput');
-      if (!box || !sIn || !aIn) return;
+      if (!box || !sIn) return;
       const totals = bMonthTotals();
-      const incl = document.getElementById('calibInclToday')
-        ? document.getElementById('calibInclToday').checked : true;
-      const baseArchive = incl ? totals.archive : totals.archive - totals.today;
-      const baseAtvArchive = incl ? totals.atvArchive : totals.atvArchive - totals.todayAtv;
-      const parts = [];
       const sv = sIn.value.trim();
-      const av = aIn.value.trim();
+      const av = aIn ? aIn.value.trim() : '';
+      const parts = [];
       if (sv) {
-        parts.push('业绩基数 ' + bFmt(bNum(sv) - baseArchive) +
-          ' 元 ＝ ' + bFmt(bNum(sv)) + ' － ' + bFmt(baseArchive));
+        parts.push('保存后今天显示 ' + bFmt(bNum(sv) + totals.today) +
+          ' 元 ＝ ' + bFmt(bNum(sv)) + ' ＋ 今天 ' + bFmt(totals.today));
       }
       if (av) {
-        parts.push('客单量基数 ' + bFmt(bNum(av) - baseAtvArchive) +
-          ' 笔 ＝ ' + bFmt(bNum(av)) + ' － ' + bFmt(baseAtvArchive));
+        parts.push('客单量今天显示 ' + bFmt(bNum(av) + totals.todayAtv) +
+          ' 笔 ＝ ' + bFmt(bNum(av)) + ' ＋ 今天 ' + bFmt(totals.todayAtv));
       }
       box.innerHTML = parts.length ? '<div class="carry-hint">' + parts.join('<br>') + '</div>' : '';
     }
@@ -2851,41 +2865,27 @@ ${salesLines}`;
       const sIn = document.getElementById('calibInput');
       const aIn = document.getElementById('calibAtvInput');
       if (!sIn) return;
-      const incl = document.getElementById('calibInclToday')
-        ? document.getElementById('calibInclToday').checked : true;
-      const totals = bMonthTotals();
-      const mk = bMonthOf(state.bDate);
-      const baseArchive = incl ? totals.archive : totals.archive - totals.today;
-      const baseAtvArchive = incl ? totals.atvArchive : totals.atvArchive - totals.todayAtv;
-
-      const salesBase = bReadJSON(B_KEY.monthBase, {});
       const sv = sIn.value.trim();
-      if (!sv || bNum(sv) === baseArchive) delete salesBase[mk];
-      else salesBase[mk] = bFmt(bNum(sv) - baseArchive);
-      bWriteJSON(B_KEY.monthBase, salesBase);
-
-      const atvBase = bReadJSON(B_KEY.monthBaseAtv, {});
       const av = aIn ? aIn.value.trim() : '';
-      if (!av || bNum(av) === baseAtvArchive) delete atvBase[mk];
-      else atvBase[mk] = bFmt(bNum(av) - baseAtvArchive);
-      bWriteJSON(B_KEY.monthBaseAtv, atvBase);
-
+      const all = bReadJSON(B_KEY.monthBaseConfig, {});
+      const mk = bMonthOf(state.bDate);
+      if (!sv && !av) {
+        delete all[mk];
+      } else {
+        all[mk] = { anchor: bYesterdayKey(), sales: bFmt(bNum(sv)), atv: bFmt(bNum(av)) };
+      }
+      bWriteJSON(B_KEY.monthBaseConfig, all);
       bRenderComputed();
-      showToast('✅ 月累计已校准');
+      showToast('✅ 已保存，今天起每天自动累加');
     }
 
     function clearCalib() {
-      const salesBase = bReadJSON(B_KEY.monthBase, {});
-      delete salesBase[bMonthOf(state.bDate)];
-      bWriteJSON(B_KEY.monthBase, salesBase);
-
-      const atvBase = bReadJSON(B_KEY.monthBaseAtv, {});
-      delete atvBase[bMonthOf(state.bDate)];
-      bWriteJSON(B_KEY.monthBaseAtv, atvBase);
-
+      const all = bReadJSON(B_KEY.monthBaseConfig, {});
+      delete all[bMonthOf(state.bDate)];
+      bWriteJSON(B_KEY.monthBaseConfig, all);
       bRenderComputed();
       closeModalDirect();
-      showToast('已清除校准，月累计改为纯每日累加');
+      showToast('已清除，月累计改为纯每日累加');
     }
 
     // ---- 导出：按店长给的模板输出 ----
