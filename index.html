@@ -841,6 +841,7 @@
       .header { padding-top: calc(16px + env(safe-area-inset-top)); }
     }
 
+
     .app-ver {
       position: absolute;
       right: 10px;
@@ -926,15 +927,185 @@
     }
     .hist-person .hp-sales { flex: 1; text-align: right; color: #333; font-weight: 600; }
     .hist-person .hp-rate { width: 52px; text-align: right; color: #999; font-size: 13px; }
+    /* ==================== 深色主题（暗夜金） ==================== */
+    body {
+      background: radial-gradient(120% 70% at 50% 0%, #1a1d24 0%, #0d0f13 55%, #08090b 100%);
+      color: #e8eaed;
+    }
+    .header { background: transparent; border-bottom: 1px solid rgba(255,255,255,.06); padding: 22px 20px 16px; }
+    .header .store-name { color: #fff; font-size: 19px; letter-spacing: 1.5px; }
+    .header .store-name::after { content: ''; }
+    .header .date { color: #7c838c; letter-spacing: 1px; margin-top: 8px; }
+    .app-ver { color: rgba(255,255,255,.18); }
+    .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.018));
+      border: 1px solid rgba(255,255,255,.07);
+      border-radius: 18px;
+      box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+      backdrop-filter: blur(14px);
+      padding: 20px;
+    }
+    .card-label { color: #f1f3f5; font-size: 14px; letter-spacing: 1px; }
+    .icon-dot { background: linear-gradient(135deg,#d4af37,#f2dfa0); width: 6px; height: 6px; }
+    .field-name { color: #8b9199; letter-spacing: .5px; }
+    .input-row input {
+      background: rgba(255,255,255,.045);
+      border: 1px solid rgba(255,255,255,.08);
+      color: #fff;
+      border-radius: 11px;
+    }
+    .input-row input::placeholder { color: #5b6169; }
+    .input-row input:focus { border-color: rgba(212,175,55,.65); background: rgba(255,255,255,.06); }
+    .input-row input[readonly] { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); color: #fff; }
+    .rest-row input { background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); color: #fff; border-radius: 11px; }
+    .rest-row input:focus { background: rgba(255,255,255,.07); border-color: rgba(212,175,55,.6); }
+    .rest-row input:disabled { background: rgba(255,255,255,.02); color: #5b6169; }
+    .rest-row input::placeholder { color: #5b6169; }
+    .unit { color: #6b7280; }
+    .summary-tap { background: rgba(255,255,255,.03); border-color: rgba(255,255,255,.10); }
+    .summary-tap .tap-label, .tap-value { color: #dfe3e8; }
+    .tap-count { color: #7c838c; }
+    .rate-badge { color: #8b9199; }
+    .rate-badge.hit { color: #6ee7a8; }
+    .btn-rest { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.10); color: #cbd5e1; }
+    .btn-rest.active { background: linear-gradient(135deg,#d4af37,#f0d98c); border-color: transparent; color: #1a1a1a; font-weight: 700; }
+    .add-member-row input { background: rgba(255,255,255,.045); border-color: rgba(255,255,255,.08); color: #fff; }
+    .add-member-row input::placeholder { color: #5b6169; }
+    .btn-add-member { background: rgba(255,255,255,.10); color: #f1f3f5; }
+    .member-delete { background: rgba(255,255,255,.06); color: #6b7280; }
+    .member-delete:active { background: #b3261e; color: #fff; }
+    .btn-copy {
+      background: linear-gradient(135deg,#d4af37,#f5e3a8 55%,#c9a227);
+      color: #141414;
+      border-radius: 15px;
+      box-shadow: 0 12px 30px rgba(212,175,55,.28);
+      letter-spacing: 3px;
+      font-weight: 800;
+    }
+    .btn-area { background: linear-gradient(transparent, #0a0b0e 32%); }
+    .btn-target-set { background: rgba(212,175,55,.12); color: #e3c877; }
+    .toast { background: rgba(20,22,26,.92); border: 1px solid rgba(255,255,255,.08); color: #fff; }
+
+    /* 弹层 */
+    .modal-overlay { background: rgba(0,0,0,.62); backdrop-filter: blur(6px); }
+    .modal-sheet { background: #14161a; border: 1px solid rgba(255,255,255,.08); }
+    .modal-header { border-bottom-color: rgba(255,255,255,.08); }
+    .modal-header .modal-title { color: #f1f3f5; }
+    .modal-close { background: rgba(255,255,255,.08); color: #9aa0a6; }
+    .modal-close:active { background: rgba(255,255,255,.16); }
+    .modal-footer { border-top-color: rgba(255,255,255,.08); }
+    .btn-confirm {
+      background: linear-gradient(135deg,#d4af37,#f5e3a8);
+      color: #141414;
+      font-weight: 800;
+      letter-spacing: 2px;
+    }
+    .entry-item { border-bottom-color: rgba(255,255,255,.06); }
+    .entry-item .entry-index { color: #6b7280; }
+    .entry-item .entry-amount { color: #f1f3f5; }
+    .entry-delete { background: rgba(255,255,255,.06); color: #9aa0a6; }
+    .empty-hint { color: #6b7280; }
+    .add-row input { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.10); color: #fff; }
+    .add-row input::placeholder { color: #5b6169; }
+    .btn-add { background: rgba(255,255,255,.12); color: #fff; }
+    .modal-summary { background: rgba(255,255,255,.04); }
+    .modal-summary .ms-label { color: #8b9199; }
+    .modal-summary .ms-value { color: #f1f3f5; }
+    .ym-label { color: #e8eaed; }
+    .ym-arrow { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.10); color: #cbd5e1; }
+    .ym-arrow:active { background: rgba(255,255,255,.12); }
+    .hist-row { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.07); }
+    .hist-row:active { background: rgba(255,255,255,.08); }
+    .hist-date { color: #9aa0a6; }
+    .hist-amt { color: #f1f3f5; }
+    .hist-rate { color: #8b9199; }
+    .hist-arrow { color: #4b5563; }
+    .hist-back { background: rgba(255,255,255,.08); color: #cbd5e1; }
+    .hist-title { color: #f1f3f5; }
+    .hist-sub { color: #8b9199; }
+    .hist-person { border-top-color: rgba(255,255,255,.06); }
+    .hist-person .hp-name { color: #dfe3e8; }
+    .hist-person .hp-sales { color: #f1f3f5; }
+    .hist-person .hp-rate { color: #8b9199; }
+    .calib-line { color: #9aa0a6; }
+    .calib-line strong { color: #f1f3f5; }
+    .calib-note { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.08); color: #8b9199; }
+
+    /* ==================== 动效 ==================== */
+    @keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.995); } to { opacity: 1; transform: none; } }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    @keyframes glow { 0%,100% { box-shadow: 0 0 0 0 rgba(212,175,55,0); } 50% { box-shadow: 0 0 0 4px rgba(212,175,55,.12); } }
+    .input-row input, .rest-row input, .summary-tap, .btn-copy, .btn-rest, .rate-badge {
+      transition: border-color .2s, box-shadow .25s, background .2s, transform .15s, color .2s;
+    }
+    .btn-copy:active { transform: scale(.985); filter: brightness(.96); }
+    .rate-badge.hit { animation: glow 2.4s ease-in-out 1; }
+    body.reveal .main { animation: pageIn .55s cubic-bezier(.22,.68,.35,1) both; }
+    body.reveal .main > .card { animation: rise .5s cubic-bezier(.22,.68,.35,1) both; }
+    body.reveal .main > .card:nth-child(1) { animation-delay: .04s; }
+    body.reveal .main > .card:nth-child(2) { animation-delay: .10s; }
+    body.reveal .main > .card:nth-child(3) { animation-delay: .16s; }
+    body.reveal .main > .card:nth-child(4) { animation-delay: .22s; }
+    body.reveal .main > .card:nth-child(5) { animation-delay: .28s; }
+
+    /* ==================== 启动加载动画 ==================== */
+    .splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(120% 80% at 50% 32%, #171a20 0%, #0a0b0e 60%, #060708 100%);
+      transition: opacity .45s ease, transform .45s ease;
+    }
+    .splash.done { opacity: 0; transform: scale(1.04); pointer-events: none; }
+    .splash-inner { display: flex; flex-direction: column; align-items: center; }
+    .splash-ring { width: 76px; height: 76px; display: block; }
+    .splash-ring circle { fill: none; stroke: #d4af37; stroke-width: 2; stroke-linecap: round;
+      stroke-dasharray: 164; stroke-dashoffset: 164;
+      animation: splashDraw 1s cubic-bezier(.55,.05,.2,1) .05s forwards; }
+    .splash-ring path { fill: none; stroke: #f5e3a8; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
+      stroke-dasharray: 42; stroke-dashoffset: 42;
+      animation: splashDraw .45s ease .62s forwards; }
+    .splash-title { margin-top: 24px; color: #f1f3f5; font-size: 15px; letter-spacing: 8px;
+      opacity: 0; animation: splashUp .6s ease .30s forwards; }
+    .splash-sub { margin-top: 9px; color: #6b7280; font-size: 11px; letter-spacing: 3px;
+      opacity: 0; animation: splashUp .6s ease .45s forwards; }
+    .splash-bar { margin-top: 28px; width: 132px; height: 2px; border-radius: 2px;
+      background: rgba(255,255,255,.08); overflow: hidden; }
+    .splash-bar i { display: block; width: 0; height: 100%;
+      background: linear-gradient(90deg, #8c6d2f, #d4af37 55%, #f5e3a8);
+      animation: splashFill 1s cubic-bezier(.4,.1,.2,1) .12s forwards; }
+    @keyframes splashDraw { to { stroke-dashoffset: 0; } }
+    @keyframes splashUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes splashFill { to { width: 100%; } }
+    @media (prefers-reduced-motion: reduce) {
+      body.reveal .main, body.reveal .main > .card, .rate-badge.hit { animation: none !important; }
+    }
+
   </style>
 </head>
 <body>
+  <!-- 启动加载动画 -->
+  <div class="splash" id="splash">
+    <div class="splash-inner">
+      <svg class="splash-ring" viewBox="0 0 76 76">
+        <circle cx="38" cy="38" r="26"></circle>
+        <path d="M27 39 l8 8 l15 -17"></path>
+      </svg>
+      <div class="splash-title">交班报表</div>
+      <div class="splash-sub">YONGQINGFANG</div>
+      <div class="splash-bar"><i></i></div>
+    </div>
+  </div>
+
 
   <!-- Header -->
   <div class="header">
     <div class="store-name" id="storeName">广州永庆坊店</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v19</span>
+    <span class="app-ver">v20</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -1773,6 +1944,27 @@ ${salesLines}`;
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
+  </script>
+
+  <script>
+    (function () {
+      var splash = document.getElementById('splash');
+      if (!splash) return;
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var finished = false;
+      function finish() {
+        if (finished) return;
+        finished = true;
+        splash.classList.add('done');
+        document.body.classList.add('reveal');
+        setTimeout(function () {
+          if (splash.parentNode) splash.parentNode.removeChild(splash);
+        }, 600);
+      }
+      splash.addEventListener('click', finish);
+      setTimeout(finish, reduce ? 250 : 1150);
+      setTimeout(finish, 3000); // 兜底，任何情况都不会卡住
+    })();
   </script>
 </body>
 </html>
