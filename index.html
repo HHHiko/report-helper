@@ -860,134 +860,6 @@
       .header { padding-top: calc(16px + env(safe-area-inset-top)); }
     }
 
-    /* ========== 页面选项卡（交班报表 / 个人业绩） ========== */
-    .page-tabs {
-      display: flex;
-      gap: 8px;
-      margin-top: 12px;
-    }
-    .page-tab {
-      flex: 1;
-      min-width: 0;
-      height: 34px;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      background: #fafafa;
-      color: #999;
-      font-size: 14px;
-      font-weight: 500;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .page-tab.active {
-      background: #555;
-      border-color: #555;
-      color: #fff;
-      font-weight: 600;
-    }
-    .page { display: none; }
-    .page.active { display: block; }
-
-    /* ========== 个人业绩页 ========== */
-    .b-name-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .b-name {
-      font-size: 18px;
-      font-weight: 600;
-      color: #333;
-      cursor: pointer;
-      padding: 4px 8px;
-      border-radius: 6px;
-      transition: background 0.2s;
-    }
-    .b-name:hover { background: #f5f5f5; }
-    .b-name::after {
-      content: ' ✎';
-      font-size: 12px;
-      color: #ccc;
-      font-weight: 400;
-    }
-    .b-name-input {
-      flex: 1;
-      min-width: 0;
-      height: 40px;
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      padding: 0 12px;
-      font-size: 16px;
-      font-weight: 600;
-      color: #333;
-      outline: none;
-      background: #fff;
-    }
-    .b-hint { font-size: 12px; color: #bbb; flex-shrink: 0; }
-    .b-datebar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .b-arrow {
-      width: 36px;
-      height: 34px;
-      border: 1px solid #e0e0e0;
-      border-radius: 8px;
-      background: #fff;
-      color: #666;
-      font-size: 16px;
-      cursor: pointer;
-      flex-shrink: 0;
-    }
-    .b-arrow:disabled { opacity: 0.35; cursor: default; }
-    .b-datelabel {
-      flex: 1;
-      text-align: center;
-      font-size: 15px;
-      font-weight: 600;
-      color: #444;
-    }
-    .b-today-row { margin-top: 10px; text-align: center; }
-    .b-backtoday {
-      height: 30px;
-      padding: 0 14px;
-      border: none;
-      border-radius: 8px;
-      background: #f0f0f0;
-      color: #666;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    .b-rate-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding-top: 10px;
-      font-size: 14px;
-      color: #666;
-    }
-    .b-rate-row strong { font-size: 15px; color: #333; font-weight: 600; }
-    .b-rate-row strong.muted { color: #bbb; font-weight: 500; }
-    .b-rate-hint {
-      font-size: 12px;
-      color: #ad6800;
-      text-align: right;
-      margin-top: 4px;
-    }
-    .b-rate-hint.muted { color: #bbb; }
-    .calib-check {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-top: 12px;
-      font-size: 13px;
-      color: #666;
-    }
-    .calib-check input { width: 16px; height: 16px; }
     .app-ver {
       position: absolute;
       right: 10px;
@@ -1017,18 +889,6 @@
       line-height: 1.6;
       color: #888;
     }
-    .btn-calib-clear {
-      width: 100%;
-      height: 40px;
-      margin-top: 12px;
-      border: 1px solid #e0e0e0;
-      border-radius: 10px;
-      background: #fff;
-      color: #999;
-      font-size: 14px;
-      cursor: pointer;
-    }
-
     /* ========== 交班报表：月记录 ========== */
     .hist-summary {
       display: flex;
@@ -1093,11 +953,7 @@
   <div class="header">
     <div class="store-name" id="storeName">广州永庆坊店</div>
     <div class="date" id="dateDisplay"></div>
-    <div class="page-tabs">
-      <button class="page-tab active" id="tabBtnA" onclick="switchPage('A')">交班报表</button>
-      <button class="page-tab" id="tabBtnB" onclick="switchPage('B')">个人业绩</button>
-    </div>
-    <span class="app-ver">v16</span>
+    <span class="app-ver">v17</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -1179,90 +1035,6 @@
   <!-- Bottom Button -->
   <div class="btn-area" id="btnAreaA">
     <button class="btn-copy" onclick="copyReport()">📋 复制报表</button>
-  </div>
-
-  <!-- ========== 页面 B：个人业绩 ========== -->
-  <section class="page" id="pageB">
-    <div class="main">
-
-      <!-- 姓名 + 日期 -->
-      <div class="card">
-        <div class="card-label">
-          <span class="left"><span class="icon-dot"></span>我的姓名</span>
-          <span class="right b-hint">点击修改，自动记忆</span>
-        </div>
-        <div class="b-name-row">
-          <span class="b-name" id="bName">未设置</span>
-        </div>
-        <div class="b-datebar" style="margin-top:12px;padding-top:12px;border-top:1px dashed #eee;">
-          <button class="b-arrow" id="bPrev" onclick="bShiftDay(-1)">‹</button>
-          <div class="b-datelabel" id="bDateLabel">今天</div>
-          <button class="b-arrow" id="bNext" onclick="bShiftDay(1)">›</button>
-        </div>
-        <div class="b-today-row" id="bTodayRow" style="display:none">
-          <button class="b-backtoday" onclick="bGoToday()">回到今天</button>
-        </div>
-      </div>
-
-      <!-- 接待与成交 -->
-      <div class="card">
-        <div class="card-label"><span class="left"><span class="icon-dot"></span>接待与成交</span></div>
-        <div class="input-row">
-          <span class="field-name">接待组数</span>
-          <input type="text" inputmode="numeric" id="bRecv" placeholder="0" oninput="bOnInput('recv', this)">
-          <span class="unit">组</span>
-        </div>
-        <div class="input-row">
-          <span class="field-name">成交笔数</span>
-          <input type="text" inputmode="numeric" id="bDeals" placeholder="0" oninput="bOnInput('deals', this)">
-          <span class="unit">笔</span>
-        </div>
-        <div class="b-rate-row"><span>转化率</span><strong id="bConv">—</strong></div>
-      </div>
-
-      <!-- 业绩 -->
-      <div class="card">
-        <div class="card-label"><span class="left"><span class="icon-dot"></span>业绩</span></div>
-        <div class="input-row">
-          <span class="field-name">当日业绩</span>
-          <input type="text" inputmode="decimal" id="bSales" placeholder="0.00" oninput="bOnInput('sales', this)">
-          <span class="unit">元</span>
-        </div>
-        <div class="b-rate-row"><span>日目标</span><strong id="bGoal" class="muted">未设置</strong></div>
-        <div class="b-rate-row"><span>当日达成率</span><strong id="bDayRate">—</strong></div>
-        <div class="input-row" style="margin-top:10px">
-          <span class="field-name">当日客单量</span>
-          <input type="text" inputmode="numeric" id="bAtv" placeholder="0" oninput="bOnAtvInput(this)">
-          <span class="unit">笔</span>
-        </div>
-      </div>
-
-      <!-- 本月累计 -->
-      <div class="card">
-        <div class="card-label">
-          <span class="left"><span class="icon-dot"></span>本月累计</span>
-          <span class="right">
-            <span id="bMonthLabel">本月</span>
-            <button class="btn-target-set" onclick="openCalib()">⚙ 校准</button>
-          </span>
-        </div>
-        <div class="input-row">
-          <span class="field-name">月目标业绩</span>
-          <input type="text" inputmode="decimal" id="bMonthTarget" placeholder="0" oninput="bOnMonthTarget(this)">
-          <span class="unit">元</span>
-        </div>
-        <div class="b-rate-row"><span>月累计业绩</span><strong id="bMonthSales">0 元</strong></div>
-        <div class="b-rate-hint" id="bMonthBaseHint" style="display:none"></div>
-        <div class="b-rate-row"><span>月达成率</span><strong id="bMonthRate">—</strong></div>
-        <div class="b-rate-row"><span>月累计客单量</span><strong id="bMonthAtv">0 笔</strong></div>
-      </div>
-
-    </div>
-  </section>
-
-  <!-- 个人业绩页底部按钮 -->
-  <div class="btn-area" id="btnAreaB" style="display:none">
-    <button class="btn-copy" onclick="copyBReport()">📋 复制今日业绩</button>
   </div>
 
   <!-- Toast -->
@@ -1407,8 +1179,6 @@
       } else if (type === 'target') {
         title.textContent = '目标设置';
         state.targetTab = 'day';
-      } else if (type === 'bcalib') {
-        title.textContent = '月累计业绩校准';
       } else if (type === 'ahistory') {
         title.textContent = '营业收入月记录';
         const n = new Date();
@@ -1445,8 +1215,6 @@
           const saved = autoSaveDayInputs();
           if (saved) showToast('✅ 已保存 ' + state.targetSel.m + '月' + state.targetSel.d + '日 目标');
         }
-      } else if (state.currentModal === 'bcalib') {
-        applyCalib();
       }
       closeModalDirect();
     }
@@ -1457,11 +1225,6 @@
 
       if (state.currentModal === 'target') {
         renderTargetModalBody();
-        return;
-      }
-
-      if (state.currentModal === 'bcalib') {
-        renderCalibBody();
         return;
       }
 
@@ -1968,6 +1731,14 @@ ${salesLines}`;
       return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
     }
 
+    // 通用小工具
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function numOf(v) {
+      const n = parseFloat(String(v == null ? '' : v).replace(/[,，\s]/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
     function loadSales() {
       const today = dateKey();
       try {
@@ -2436,13 +2207,13 @@ ${salesLines}`;
       const body = document.getElementById('modalBody');
       const hm = state.historyMonth;
       const all = loadHistory();
-      const prefix = hm.y + '-' + bPad(hm.m);
+      const prefix = hm.y + '-' + pad2(hm.m);
       const keys = Object.keys(all).filter(function (k) {
         return k.slice(0, 7) === prefix;
       }).sort().reverse();
 
       let total = 0;
-      keys.forEach(function (k) { total += bNum(all[k].youzan); });
+      keys.forEach(function (k) { total += numOf(all[k].youzan); });
 
       let html = '<div class="ym-nav">' +
         '<button class="ym-arrow" onclick="historyMonthShift(-1)">◀</button>' +
@@ -2459,7 +2230,7 @@ ${salesLines}`;
         html += '<div class="hist-list">';
         keys.forEach(function (k) {
           const r = all[k];
-          const amount = bNum(r.youzan);
+          const amount = numOf(r.youzan);
           const rate = r.shopTarget ? computeRate(amount, r.shopTarget) : '--';
           const d = parseInt(k.slice(8, 10), 10);
           html += '<div class="hist-row" onclick="openHistoryDetail(\'' + k + '\')">' +
@@ -2485,7 +2256,7 @@ ${salesLines}`;
 
       const m = parseInt(key.slice(5, 7), 10);
       const d = parseInt(key.slice(8, 10), 10);
-      const amount = bNum(r.youzan);
+      const amount = numOf(r.youzan);
       const refunds = r.refunds || [];
       const wework = r.wework || [];
       const sumOf = function (arr) {
@@ -2520,522 +2291,8 @@ ${salesLines}`;
       body.innerHTML = html;
     }
 
-    // ==================== 页面切换（交班报表 / 个人业绩） ====================
-    function switchPage(name) {
-      const isB = name === 'B';
-      const pageA = document.getElementById('pageA');
-      const pageB = document.getElementById('pageB');
-      if (pageA) pageA.classList.toggle('active', !isB);
-      if (pageB) pageB.classList.toggle('active', isB);
-      document.getElementById('tabBtnA').classList.toggle('active', !isB);
-      document.getElementById('tabBtnB').classList.toggle('active', isB);
-      document.getElementById('btnAreaA').style.display = isB ? 'none' : '';
-      document.getElementById('btnAreaB').style.display = isB ? '' : 'none';
-      // 切到个人业绩页时重新取一次交班报表的数据，保证两个页面对得上
-      if (isB && state.bRec) bLoadDay();
-      window.scrollTo(0, 0);
-    }
-
-    // ==================== 第二个选项卡：个人业绩 ====================
-    // 数据全部存在本机（localStorage），不上传。
-    // 每天一条档案，月累计 = 当月所有天相加（幂等，改错不会重复累加）。
-    const B_KEY = {
-      profile: 'report_b_profile',       // { name }
-      daily: 'report_b_daily',          // { '2026-12-10': { recv, deals, atv, atvManual, sales, goal, name } }
-      monthTarget: 'report_b_month_target', // { '2026-12': '300000' }
-      monthBaseConfig: 'report_b_month_base2', // { '2026-12': { anchor: '2026-12-10', sales: '35212.1', atv: '136' } }
-    };
-
-    function bReadJSON(key, def) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw ? JSON.parse(raw) : def;
-      } catch (e) {
-        return def;
-      }
-    }
-
-    function bWriteJSON(key, val) {
-      localStorage.setItem(key, JSON.stringify(val));
-    }
-
-    function bPad(n) { return String(n).padStart(2, '0'); }
-    function bKeyOf(d) { return d.getFullYear() + '-' + bPad(d.getMonth() + 1) + '-' + bPad(d.getDate()); }
-    function bMonthOf(d) { return d.getFullYear() + '-' + bPad(d.getMonth() + 1); }
-    function bNum(v) {
-      const n = parseFloat(String(v == null ? '' : v).replace(/[,，\s]/g, ''));
-      return isNaN(n) ? 0 : n;
-    }
-    function bFmt(v) { return String(Math.round(v * 100) / 100); }
-
-    function bInit() {
-      const prof = bReadJSON(B_KEY.profile, {}) || {};
-      state.bName = prof.name || '';
-      state.bDate = new Date();
-      state.bRec = { recv: '', deals: '', atv: '', atvManual: false, sales: '', goal: '' };
-      bBindName();
-      bLoadDay();
-    }
-
-    // ---- 姓名：点击修改 + 记忆（交互与店名一致，另带本机名单提示）----
-    function bBindName() {
-      const el = document.getElementById('bName');
-      if (el) el.onclick = bEditName;
-    }
-
-    function bRenderName() {
-      const el = document.getElementById('bName');
-      if (el && el.tagName !== 'INPUT') el.textContent = state.bName || '未设置';
-    }
-
-    function bEditName() {
-      const el = document.getElementById('bName');
-      if (!el || el.tagName === 'INPUT') return;
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.className = 'b-name-input';
-      input.value = state.bName;
-
-      const list = document.createElement('datalist');
-      list.id = 'bNameList';
-      (state.sales.persons || []).forEach(function (p) {
-        const o = document.createElement('option');
-        o.value = p.name;
-        list.appendChild(o);
-      });
-      document.body.appendChild(list);
-      input.setAttribute('list', 'bNameList');
-
-      el.replaceWith(input);
-      input.focus();
-      input.select();
-
-      let done = false;
-      function finish() {
-        if (done) return;
-        done = true;
-        const v = input.value.trim();
-        if (v && v !== state.bName) {
-          state.bName = v;
-          bWriteJSON(B_KEY.profile, { name: v });
-        }
-        const span = document.createElement('span');
-        span.id = 'bName';
-        span.className = 'b-name';
-        span.textContent = state.bName || '未设置';
-        input.replaceWith(span);
-        list.remove();
-        bBindName();
-        bLoadDay();
-      }
-      input.addEventListener('blur', finish);
-      input.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') input.blur();
-      });
-    }
-
-    // ---- 日期切换（只能看今天和过去，避免误填未来）----
-    function bShiftDay(delta) {
-      const nd = new Date(state.bDate);
-      nd.setDate(nd.getDate() + delta);
-      if (bKeyOf(nd) > dateKey()) return;
-      state.bDate = nd;
-      bLoadDay();
-    }
-
-    function bGoToday() {
-      state.bDate = new Date();
-      bLoadDay();
-    }
-
-    // ---- 读取某一天 ----
-    function bLoadDay() {
-      bRenderName();
-      const all = bReadJSON(B_KEY.daily, {});
-      const k = bKeyOf(state.bDate);
-      const rec = all[k] || null;
-      const isToday = k === dateKey();
-
-      // 当日业绩与交班报表同源：今天优先取交班报表里的个人业绩
-      let sales = rec ? (rec.sales === undefined ? '' : rec.sales) : '';
-      if (isToday) {
-        const p = bTab1Person();
-        if (p && p.sales !== undefined && p.sales !== '') sales = p.sales;
-      }
-
-      state.bRec = {
-        recv: rec ? (rec.recv || '') : '',
-        deals: rec ? (rec.deals || '') : '',
-        atv: rec ? (rec.atv === undefined ? '' : rec.atv) : '',
-        atvManual: rec ? !!rec.atvManual : false,
-        sales: sales,
-        goal: rec && rec.goal !== undefined ? rec.goal : '',
-      };
-
-      document.getElementById('bRecv').value = state.bRec.recv;
-      document.getElementById('bDeals').value = state.bRec.deals;
-      document.getElementById('bAtv').value = state.bRec.atv;
-      document.getElementById('bSales').value = state.bRec.sales;
-      document.getElementById('bMonthTarget').value = bCurrentMonthTarget();
-
-      bRenderMeta();
-      bRenderComputed();
-    }
-
-    function bRenderMeta() {
-      const isToday = bKeyOf(state.bDate) === dateKey();
-      const m = state.bDate.getMonth() + 1;
-      const d = state.bDate.getDate();
-      document.getElementById('bDateLabel').textContent =
-        m + '月' + d + '日' + (isToday ? '（今天）' : '');
-      document.getElementById('bNext').disabled = isToday;
-      document.getElementById('bTodayRow').style.display = isToday ? 'none' : 'block';
-      document.getElementById('bMonthLabel').textContent = m + '月';
-    }
-
-    // ---- 月累计：锚定「截至某天的总数」，之后每天自动累加 ----
-    // 存储：{ '2026-12': { anchor: '2026-12-10', sales: '35212.1', atv: '136' } }
-    // 算法：月累计 = 基准总数（含基准日）+ 基准日之后每天的记录
-    function bMonthConfig() {
-      const all = bReadJSON(B_KEY.monthBaseConfig, {});
-      return all[bMonthOf(state.bDate)] || null;
-    }
-
-    function bYesterdayKey() {
-      const t = new Date();
-      const y = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1);
-      return bKeyOf(y);
-    }
-
-    function bMonthTotals() {
-      const mk = bMonthOf(state.bDate);
-      const dayKey = bKeyOf(state.bDate);
-      const all = bReadJSON(B_KEY.daily, {});
-      const cfg = bMonthConfig();
-      let archive = 0, atvArchive = 0, days = 0, today = 0, todayAtv = 0;
-      let after = 0, afterAtv = 0, afterDays = 0;
-      Object.keys(all).forEach(function (k) {
-        if (k.slice(0, 7) !== mk) return;
-        const s = bNum(all[k].sales);
-        const a = bNum(all[k].atv);
-        archive += s;
-        atvArchive += a;
-        days++;
-        if (k === dayKey) { today += s; todayAtv += a; }
-        if (cfg && k > cfg.anchor) { after += s; afterAtv += a; afterDays++; }
-      });
-      const hasCfg = !!cfg;
-      const baseSales = hasCfg ? bNum(cfg.sales) : 0;
-      const baseAtv = hasCfg ? bNum(cfg.atv) : 0;
-      return {
-        cfg: cfg,
-        archive: archive,
-        atvArchive: atvArchive,
-        days: days,
-        today: today,
-        todayAtv: todayAtv,
-        after: after,
-        afterAtv: afterAtv,
-        afterDays: afterDays,
-        baseSales: baseSales,
-        baseAtv: baseAtv,
-        sales: hasCfg ? baseSales + after : archive,
-        atv: hasCfg ? baseAtv + afterAtv : atvArchive,
-      };
-    }
-
-    // ---- 计算与显示（只改文字，不动输入框，避免打断输入）----
-    function bRenderComputed() {
-      const r = state.bRec;
-      const recv = bNum(r.recv);
-      const deals = bNum(r.deals);
-
-      // 转化率 = 成交笔数 ÷ 接待组数（整数百分比，与报表模板一致）
-      document.getElementById('bConv').textContent =
-        recv > 0 ? Math.round(deals / recv * 100) + '%' : '—';
-
-      // 日目标 / 当日达成率：直接取交班报表里该人的最终目标（含追补均分）
-      const goal = bCurrentGoal();
-      const goalEl = document.getElementById('bGoal');
-      goalEl.textContent = goal ? bFmt(bNum(goal)) + ' 元' : '未设置';
-      goalEl.className = goal ? '' : 'muted';
-
-      const sales = bNum(r.sales);
-      // 当日达成率与交班报表口径一致（computeRate，整数百分比），两边数字永远一样
-      document.getElementById('bDayRate').textContent =
-        (goal && bNum(goal) > 0) ? computeRate(sales, goal) : '—';
-
-      // 今天：先把当前值落进档案，保证月累计一定算上今天
-      // （当日业绩可能是在交班报表里填的，打开本页时也要自动计入）
-      if (bKeyOf(state.bDate) === dateKey()) bSaveRecord();
-
-      // 本月累计：月初校准基数 + 当月所有天的档案
-      const totals = bMonthTotals();
-      document.getElementById('bMonthSales').textContent = bFmt(totals.sales) + ' 元';
-      document.getElementById('bMonthAtv').textContent = bFmt(totals.atv) + ' 笔';
-
-      const hint = document.getElementById('bMonthBaseHint');
-      const isTodayView = bKeyOf(state.bDate) === dateKey();
-      if (totals.cfg) {
-        const anchor = totals.cfg.anchor || '';
-        const label = parseInt(anchor.slice(5, 7), 10) + '/' + parseInt(anchor.slice(8, 10), 10);
-        hint.textContent = '基准 ' + bFmt(totals.baseSales) + '（截至 ' + label + '）＋ 之后 ' +
-          totals.afterDays + ' 天 ' + bFmt(totals.after) + ' 元';
-        hint.className = 'b-rate-hint';
-      } else {
-        hint.textContent = '本月 ' + totals.days + ' 天记录' +
-          (isTodayView ? '（今天 ' + bFmt(totals.today) + ' 元）' : '');
-        hint.className = 'b-rate-hint muted';
-      }
-      hint.style.display = 'block';
-
-      const mt = bNum(bCurrentMonthTarget());
-      document.getElementById('bMonthRate').textContent =
-        mt > 0 ? Math.round(totals.sales / mt * 100) + '%' : '—';
-    }
-
-    // ---- 月累计校准：填「截至昨天」的月累计，今天起每天自动累加 ----
-    function openCalib() {
-      if (bKeyOf(state.bDate) !== dateKey()) {
-        showToast('请先回到今天再校准');
-        return;
-      }
-      bSaveRecord(); // 先落盘，保证今天的数据在里面
-      openModal('bcalib');
-    }
-
-    function renderCalibBody() {
-      const body = document.getElementById('modalBody');
-      bSaveRecord();
-      const totals = bMonthTotals();
-      const anchor = totals.cfg ? totals.cfg.anchor : bYesterdayKey();
-      const aLabel = parseInt(anchor.slice(5, 7), 10) + '月' + parseInt(anchor.slice(8, 10), 10) + '日';
-      const todayLabel = (state.bDate.getMonth() + 1) + '月' + state.bDate.getDate() + '日';
-      // 预填「截至基准日」的累计：已有基准用基准值，否则用已记录里基准日及以前的部分
-      const baseSalesVal = totals.cfg ? totals.baseSales : (totals.archive - totals.today);
-      const baseAtvVal = totals.cfg ? totals.baseAtv : (totals.atvArchive - totals.todayAtv);
-
-      body.innerHTML = `
-        <div class="calib-line"><span>基准日</span><strong>${aLabel}（前一天）</strong></div>
-        <div class="calib-line"><span>今天 ${todayLabel} 业绩</span><strong>${bFmt(totals.today)} 元 / ${bFmt(totals.todayAtv)} 笔</strong></div>
-        <div class="input-row" style="margin-top:14px">
-          <span class="field-name">业绩累计</span>
-          <input type="text" inputmode="decimal" id="calibInput" value="${escapeHtml(bFmt(baseSalesVal))}">
-          <span class="unit">元</span>
-        </div>
-        <div class="input-row">
-          <span class="field-name">客单量累计</span>
-          <input type="text" inputmode="numeric" id="calibAtvInput" value="${escapeHtml(bFmt(baseAtvVal))}">
-          <span class="unit">笔</span>
-        </div>
-        <div id="calibPreview"></div>
-        <div class="calib-note">
-          填「${aLabel} 为止」的月累计，之后每天自动 ＝ 前一天累计 ＋ 当天业绩。<br>
-          例：填 35212.1，今天业绩 3666 → 今天显示 38878.1，明天继续往后加。<br>
-          基准日之前的每日记录已经包含在这个数里，不会重复加。
-        </div>
-        <button class="btn-calib-clear" onclick="clearCalib()">清除，改为纯每日累加</button>
-      `;
-      document.getElementById('calibInput').addEventListener('input', bRenderCalibPreview);
-      document.getElementById('calibAtvInput').addEventListener('input', bRenderCalibPreview);
-      bRenderCalibPreview();
-    }
-
-    function bRenderCalibPreview() {
-      const box = document.getElementById('calibPreview');
-      const sIn = document.getElementById('calibInput');
-      const aIn = document.getElementById('calibAtvInput');
-      if (!box || !sIn) return;
-      const totals = bMonthTotals();
-      const sv = sIn.value.trim();
-      const av = aIn ? aIn.value.trim() : '';
-      const parts = [];
-      if (sv) {
-        parts.push('保存后今天显示 ' + bFmt(bNum(sv) + totals.today) +
-          ' 元 ＝ ' + bFmt(bNum(sv)) + ' ＋ 今天 ' + bFmt(totals.today));
-      }
-      if (av) {
-        parts.push('客单量今天显示 ' + bFmt(bNum(av) + totals.todayAtv) +
-          ' 笔 ＝ ' + bFmt(bNum(av)) + ' ＋ 今天 ' + bFmt(totals.todayAtv));
-      }
-      box.innerHTML = parts.length ? '<div class="carry-hint">' + parts.join('<br>') + '</div>' : '';
-    }
-
-    function applyCalib() {
-      const sIn = document.getElementById('calibInput');
-      const aIn = document.getElementById('calibAtvInput');
-      if (!sIn) return;
-      const sv = sIn.value.trim();
-      const av = aIn ? aIn.value.trim() : '';
-      const all = bReadJSON(B_KEY.monthBaseConfig, {});
-      const mk = bMonthOf(state.bDate);
-      if (!sv && !av) {
-        delete all[mk];
-      } else {
-        all[mk] = { anchor: bYesterdayKey(), sales: bFmt(bNum(sv)), atv: bFmt(bNum(av)) };
-      }
-      bWriteJSON(B_KEY.monthBaseConfig, all);
-      bRenderComputed();
-      showToast('✅ 已保存，今天起每天自动累加');
-    }
-
-    function clearCalib() {
-      const all = bReadJSON(B_KEY.monthBaseConfig, {});
-      delete all[bMonthOf(state.bDate)];
-      bWriteJSON(B_KEY.monthBaseConfig, all);
-      bRenderComputed();
-      closeModalDirect();
-      showToast('已清除，月累计改为纯每日累加');
-    }
-
-    // ---- 导出：按店长给的模板输出 ----
-    function bReportText() {
-      const r = state.bRec;
-      const totals = bMonthTotals();
-      const recv = bNum(r.recv);
-      const deals = bNum(r.deals);
-      const conv = recv > 0 ? Math.round(deals / recv * 100) + '%' : '—';
-      const goal = bCurrentGoal();
-      const dayRate = (goal && bNum(goal) > 0) ? computeRate(bNum(r.sales), goal) : '—';
-      const mt = bNum(bCurrentMonthTarget());
-      const monthRate = mt > 0 ? Math.round(totals.sales / mt * 100) + '%' : '—';
-      return [
-        '姓名：' + (state.bName || ''),
-        '接待组数：' + (r.recv || '0'),
-        '成交笔数：' + (r.deals || '0'),
-        '转化率：' + conv,
-        '当日业绩：' + bFmt(bNum(r.sales)),
-        '当日业绩达成率：' + dayRate,
-        '月累计业绩：' + bFmt(totals.sales),
-        '月达成率：' + monthRate,
-        '当日客单量：' + (r.atv || '0'),
-        '月累计客单量：' + bFmt(totals.atv),
-      ].join('\n');
-    }
-
-    function copyBReport() {
-      if (!state.bName) {
-        showToast('请先填写姓名');
-        return;
-      }
-      const text = bReportText();
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () {
-          showToast('✅ 已复制，可粘贴到微信');
-        }).catch(function () {
-          fallbackCopy(text);
-        });
-      } else {
-        fallbackCopy(text);
-      }
-    }
-
-    // ---- 输入处理 ----
-    function bOnInput(field, el) {
-      state.bRec[field] = el.value;
-
-      // 成交笔数变化时，客单量自动跟随（用户手动改过就不再覆盖）
-      if (field === 'deals' && !state.bRec.atvManual) {
-        state.bRec.atv = el.value;
-        document.getElementById('bAtv').value = el.value;
-      }
-
-      // 当日业绩写回交班报表，两边共用一份数据
-      if (field === 'sales' && bKeyOf(state.bDate) === dateKey()) {
-        bSyncSalesToTab1(el.value);
-      }
-
-      bSaveRecord();
-      bRenderComputed();
-    }
-
-    function bOnAtvInput(el) {
-      state.bRec.atv = el.value;
-      state.bRec.atvManual = el.value !== '' && el.value !== state.bRec.deals;
-      bSaveRecord();
-      bRenderComputed();
-    }
-
-    function bOnMonthTarget(el) {
-      const all = bReadJSON(B_KEY.monthTarget, {});
-      const mk = bMonthOf(state.bDate);
-      const v = el.value.trim();
-      if (v) all[mk] = v;
-      else delete all[mk];
-      bWriteJSON(B_KEY.monthTarget, all);
-      bRenderComputed();
-    }
-
-    // ---- 落盘（同一天重复保存是覆盖，不是追加）----
-    function bSaveRecord() {
-      const all = bReadJSON(B_KEY.daily, {});
-      const k = bKeyOf(state.bDate);
-      const r = state.bRec;
-      const hasData = !!(r.recv || r.deals || r.atv || r.sales);
-      if (!hasData) {
-        delete all[k];
-      } else {
-        all[k] = {
-          name: state.bName,
-          recv: r.recv,
-          deals: r.deals,
-          atv: r.atv,
-          atvManual: r.atvManual,
-          sales: r.sales,
-          goal: bCurrentGoal(),
-        };
-      }
-      bWriteJSON(B_KEY.daily, all);
-    }
-
-    // ---- 与交班报表的桥 ----
-    function bTab1Person() {
-      if (!state.bName) return null;
-      return state.sales.persons.find(function (p) { return p.name === state.bName; }) || null;
-    }
-
-    function bTab1Goal() {
-      if (!state.bName || !state.targets) return '';
-      return state.targets.persons[state.bName] || '';
-    }
-
-    function bCurrentGoal() {
-      if (bKeyOf(state.bDate) === dateKey()) return bTab1Goal();
-      return state.bRec.goal || '';
-    }
-
-    function bCurrentMonthTarget() {
-      const all = bReadJSON(B_KEY.monthTarget, {});
-      return all[bMonthOf(state.bDate)] || '';
-    }
-
-    function bSyncSalesToTab1(val) {
-      if (!state.bName) return;
-      let p = bTab1Person();
-      let created = false;
-      if (!p) {
-        syncSalesInputs(); // 先保住交班报表里其他行已输入的值
-        p = { name: state.bName, isRest: false, sales: '' };
-        state.sales.persons.push(p);
-        created = true;
-      }
-      const idx = state.sales.persons.indexOf(p);
-      p.sales = val;
-      saveSales();
-      refreshTodayTargets();
-      if (created) {
-        // 名单变了要整表重绘（新行、均分目标都会变）
-        renderSalesList();
-      } else {
-        const input = document.getElementById('salesInput' + idx);
-        if (input && input.value !== val) input.value = val;
-        updateRateDisplay(idx);
-      }
-    }
-
     // ==================== Start ====================
     init();
-    bInit();
 
     // Register Service Worker
     if ('serviceWorker' in navigator) {
@@ -3044,3 +2301,4 @@ ${salesLines}`;
   </script>
 </body>
 </html>
+
