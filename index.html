@@ -1316,6 +1316,82 @@
       .splash .hud, .splash .scan, .splash .rig *, .splash .brand *, .splash .bar i,
       .splash .enter-btn, .splash .splash-hint { animation: none !important; opacity: 1 !important; }
     }
+
+    /* ==================== 进入过场：机械解锁 ==================== */
+    .flash {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      pointer-events: none;
+      background: radial-gradient(closest-side at 50% 45%, rgba(220,245,255,.55), rgba(95,216,255,.12) 42%, transparent 68%);
+      opacity: 0;
+    }
+    .splash.opening .flash { animation: flashOut .6s ease-out forwards; }
+    @keyframes flashOut { 0% { opacity: 0; } 14% { opacity: .7; } 100% { opacity: 0; } }
+
+    .splash.opening .rig { animation: rigOut .62s cubic-bezier(.4,0,.8,.6) forwards; }
+    @keyframes rigOut { to { transform: scale(1.28) rotate(5deg); opacity: 0; filter: blur(3px); } }
+
+    .splash.opening .brk.tl { animation: flyTL .6s cubic-bezier(.4,0,.85,.6) forwards; }
+    .splash.opening .brk.tr { animation: flyTR .6s cubic-bezier(.4,0,.85,.6) .03s forwards; }
+    .splash.opening .brk.bl { animation: flyBL .6s cubic-bezier(.4,0,.85,.6) .05s forwards; }
+    .splash.opening .brk.br { animation: flyBR .6s cubic-bezier(.4,0,.85,.6) .08s forwards; }
+    @keyframes flyTL { to { transform: translate(-96px,-96px) rotate(-14deg) scale(.7); opacity: 0; } }
+    @keyframes flyTR { to { transform: translate(96px,-96px) rotate(14deg) scale(.7); opacity: 0; } }
+    @keyframes flyBL { to { transform: translate(-96px,96px) rotate(14deg) scale(.7); opacity: 0; } }
+    @keyframes flyBR { to { transform: translate(96px,96px) rotate(-14deg) scale(.7); opacity: 0; } }
+
+    .splash.opening .brand-en { animation: none; }
+    .splash.opening .brand-en span { animation: letterOut .45s cubic-bezier(.4,0,.8,.6) forwards; animation-delay: calc(var(--i) * .022s); }
+    @keyframes letterOut { to { opacity: 0; transform: translateY(-26px) scale(.86) rotate(-6deg); filter: blur(4px); } }
+    .splash.opening .brand-cn,
+    .splash.opening .brand-sub,
+    .splash.opening .bar,
+    .splash.opening .splash-hint { animation: fadeOutQuick .32s ease forwards; }
+    @keyframes fadeOutQuick { to { opacity: 0; } }
+    .splash.opening .enter-btn { animation: btnPress .34s ease forwards; }
+    @keyframes btnPress { to { opacity: 0; transform: scale(.9); } }
+
+    /* ==================== 打开微信提示条 ==================== */
+    .wx-hint {
+      position: fixed;
+      left: 50%;
+      bottom: calc(96px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 14px);
+      z-index: 300;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px 9px 16px;
+      border-radius: 12px;
+      background: rgba(24,27,33,.97);
+      border: 1px solid rgba(212,175,55,.35);
+      box-shadow: 0 14px 34px rgba(0,0,0,.5);
+      font-size: 12px;
+      color: #dfe3e8;
+      white-space: nowrap;
+    }
+    .wx-hint.show { display: flex; animation: wxIn .28s ease both; }
+    @keyframes wxIn {
+      from { opacity: 0; transform: translate(-50%, 18px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .wx-hint .wx-btn {
+      height: 30px;
+      padding: 0 14px;
+      border: 1px solid rgba(212,175,55,.6);
+      background: rgba(212,175,55,.16);
+      color: #f0d98c;
+      border-radius: 8px;
+      font-size: 12px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .wx-hint .wx-close {
+      width: 26px; height: 26px;
+      border: none; background: transparent;
+      color: #6b7280; font-size: 14px; cursor: pointer;
+    }
   </style>
 </head>
 <body>
@@ -1323,6 +1399,7 @@
   <div class="splash" id="splash">
     <div class="hud"></div>
     <div class="vignette"></div>
+    <div class="flash"></div>
     <div class="scan"></div>
     <div class="rig">
       <svg class="ring" viewBox="0 0 260 260" aria-hidden="true">
@@ -1366,12 +1443,18 @@
     <div class="splash-hint">数据仅保存在本机</div>
   </div>
 
+  <div class="wx-hint" id="wxHint">
+    <span>已复制，微信没自动打开</span>
+    <button class="wx-btn" onclick="openWeChatApp()">打开微信</button>
+    <button class="wx-close" onclick="hideWechatHint()">✕</button>
+  </div>
+
   <!-- Header -->
   <div class="header">
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v22</span>
+    <span class="app-ver">v23</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -1815,7 +1898,8 @@ ${salesLines}`;
       // Try clipboard API
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => {
-          showToast('✅ 已复制，可粘贴到微信');
+          showToast('✅ 已复制，正在打开微信');
+          setTimeout(openWeChatApp, 320);
         }).catch(() => {
           fallbackCopy(text);
         });
@@ -1835,11 +1919,41 @@ ${salesLines}`;
       textarea.select();
       try {
         document.execCommand('copy');
-        showToast('✅ 已复制，可粘贴到微信');
+        showToast('✅ 已复制，正在打开微信');
+        setTimeout(openWeChatApp, 320);
       } catch (e) {
         showToast('❌ 复制失败，请手动截图');
       }
       document.body.removeChild(textarea);
+    }
+
+    // ==================== 复制后跳转微信 ====================
+    let wxHintTimer = null;
+
+    function openWeChatApp() {
+      hideWechatHint();
+      const start = Date.now();
+      let left = false;
+      const onVis = function () { if (document.hidden) left = true; };
+      document.addEventListener('visibilitychange', onVis);
+      try { window.location.href = 'weixin://'; } catch (e) {}
+      clearTimeout(wxHintTimer);
+      wxHintTimer = setTimeout(function () {
+        document.removeEventListener('visibilitychange', onVis);
+        if (!left && !document.hidden && Date.now() - start < 5000) showWechatHint();
+      }, 1600);
+    }
+
+    function showWechatHint() {
+      const el = document.getElementById('wxHint');
+      if (el) el.classList.add('show');
+      clearTimeout(window.__wxHide);
+      window.__wxHide = setTimeout(hideWechatHint, 7000);
+    }
+
+    function hideWechatHint() {
+      const el = document.getElementById('wxHint');
+      if (el) el.classList.remove('show');
     }
 
     // ==================== 销售达成率 ====================
@@ -2235,11 +2349,14 @@ ${salesLines}`;
       function enter() {
         if (entered) return;
         entered = true;
-        splash.classList.add('done');
-        document.body.classList.add('reveal');
+        splash.classList.add('opening');
+        setTimeout(function () {
+          splash.classList.add('done');
+          document.body.classList.add('reveal');
+        }, 430);
         setTimeout(function () {
           if (splash.parentNode) splash.parentNode.removeChild(splash);
-        }, 620);
+        }, 1200);
       }
       if (btn) btn.addEventListener('click', enter);
       document.addEventListener('keydown', function (e) {
