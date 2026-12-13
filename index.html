@@ -602,25 +602,6 @@
     }
     .rate-badge.hit { color: #4caf50; }
 
-    /* 每人目标徽章：目标 + 达成率 上下两行 */
-    .tgt-badge {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 2px;
-      min-width: 48px;
-      flex-shrink: 0;
-    }
-    .tgt-val {
-      font-size: 11px;
-      color: #888;
-      white-space: nowrap;
-      max-width: 78px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-    .tgt-val.has-carry { color: #ad6800; font-weight: 600; }
-
     /* Target setting button in card label */
     .btn-target-set {
       height: 28px;
@@ -953,7 +934,7 @@
   <div class="header">
     <div class="store-name" id="storeName">广州永庆坊店</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v18</span>
+    <span class="app-ver">v19</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -1022,16 +1003,6 @@
       <div class="input-row">
         <span class="field-name">今日目标</span>
         <input type="text" inputmode="numeric" id="todayShopTarget" placeholder="0" oninput="saveTodayTargets()">
-        <span class="unit">元</span>
-      </div>
-      <div class="input-row">
-        <span class="field-name">追补</span>
-        <input type="text" inputmode="numeric" id="todayCarry" placeholder="0" oninput="saveTodayTargets()">
-        <span class="unit">元</span>
-      </div>
-      <div class="input-row">
-        <span class="field-name">每人目标</span>
-        <input type="text" inputmode="numeric" id="todayPersonTarget" placeholder="留空=自动均分" oninput="saveTodayTargets()">
         <span class="unit">元</span>
       </div>
       <div id="salesList"></div>
@@ -1516,57 +1487,38 @@ ${salesLines}`;
       localStorage.setItem(HISTORY_KEY, JSON.stringify(all));
     }
 
-    // ==================== 手动追补均分 ====================
-    // 店长按天填写「追补店业绩」金额（存在当天目标配置的 carry 字段，字符串）。
-    // 店铺生效目标 = 店铺目标 + 追补；每人最终目标 = (店铺目标 + 追补) ÷ 上班人数（四舍五入到整数）。
-    // 「每人目标」输入框手填了值则以手填为准（手动覆盖）；休息的人不分摊、不生成条目。
-    // 今天用实际休息勾选，非今天按全员上班估算 —— 由调用方构造 roster 传入（函数保持纯）。
-    function effDayTargets(plan, carryStr, roster) {
+    // ==================== 今日目标均分 ====================
+    // 店长直接在页面填今日目标（已经是他要的数，不再叠加追补）。
+    // 每人目标 = 今日目标 ÷ 上班人数（四舍五入到整数）；休息的人不分摊、不生成条目。
+    function effDayTargets(shopStr, roster) {
       const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
-      const carry = parseFloat(carryStr) || 0;
-      const total = Math.round(num(plan.shop) + carry);
+      const total = Math.round(num(shopStr));
       const working = roster.filter(p => !p.isRest).length;
       const share = working > 0 ? Math.round(total / working) : 0;
-      const eff = { shop: '', persons: {}, working, share };
-      if (num(plan.shop) > 0 || carry > 0) {
-        eff.shop = String(total);
+      const eff = { shop: total > 0 ? String(total) : '', persons: {}, working, share };
+      if (total > 0 && working > 0) {
+        roster.forEach(p => {
+          if (!p.isRest) eff.persons[p.name] = String(share);
+        });
       }
-      roster.forEach(p => {
-        if (p.isRest) return;
-        const manual = plan.persons[p.name];
-        if (manual !== undefined && manual !== '') {
-          eff.persons[p.name] = String(Math.round(num(manual))); // 手填覆盖
-        } else if (total > 0) {
-          eff.persons[p.name] = String(share); // 自动均分
-        }
-      });
       return eff;
     }
 
-    // 重算今天的生效目标（计划 + 追补均分），所有改变目标/名单/休息状态的入口都调用
+    // 重算今天的每人目标，所有改变目标/名单/休息状态的入口都调用
     function refreshTodayTargets() {
-      const t = loadTargetsAll()[dateKey()] || { shop: '', persons: {} };
-      state.targets = effDayTargets(t, t.carry || '', state.sales.persons);
+      const t = loadTargetsAll()[dateKey()] || { shop: '' };
+      state.targets = effDayTargets(t.shop, state.sales.persons);
     }
 
     // ==================== 今日目标：直接在页面填写 ====================
     function loadTodayTargetInputs() {
-      const t = loadTargetsAll()[dateKey()] || { shop: '', carry: '', persons: {} };
+      const t = loadTargetsAll()[dateKey()] || { shop: '' };
       document.getElementById('todayShopTarget').value = t.shop || '';
-      document.getElementById('todayCarry').value = t.carry || '';
-      const names = state.sales.persons.map(p => p.name);
-      const vals = names.map(n => (t.persons || {})[n]).filter(v => v);
-      const allEqual = names.length > 0 && vals.length === names.length && vals.every(v => v === vals[0]);
-      document.getElementById('todayPersonTarget').value = allEqual ? vals[0] : '';
     }
 
     function saveTodayTargets() {
       const shop = document.getElementById('todayShopTarget').value.trim();
-      const carry = document.getElementById('todayCarry').value.trim();
-      const all = document.getElementById('todayPersonTarget').value.trim();
-      const persons = {};
-      if (all) state.sales.persons.forEach(p => { persons[p.name] = all; });
-      saveDayTargets(dateKey(), { shop, persons, carry });
+      saveDayTargets(dateKey(), { shop, persons: {}, carry: '' });
       refreshTodayTargets();
       renderSalesList();
     }
@@ -1601,23 +1553,16 @@ ${salesLines}`;
     function renderSalesList() {
       syncSalesInputs();
       const container = document.getElementById('salesList');
-      const todayCarry = parseFloat(((loadTargetsAll()[dateKey()] || {}).carry) || '') || 0;
       let html = '';
       state.sales.persons.forEach((p, i) => {
         const target = state.targets.persons[p.name];
         const rate = p.isRest ? '' : computeRate(p.sales, target);
         const hit = !p.isRest && parseFloat(target) > 0 && parseFloat(p.sales) >= parseFloat(target);
-        // 目标徽章：休息显示「休」，有目标显示最终目标（含追补分摊时橙色），无目标「未设置」
-        const tgtTxt = p.isRest ? '休' : (target ? '目标 ' + target : '未设置');
-        const hasCarry = todayCarry > 0 && !p.isRest && !!target;
         html += `<div class="rest-row">
           <span class="field-name">${escapeHtml(p.name)}</span>
           <button class="btn-rest${p.isRest ? ' active' : ''}" id="restBtn${i}" onclick="toggleRest(${i})">${p.isRest ? '休 ✓' : '休'}</button>
           <input type="text" inputmode="decimal" id="salesInput${i}" value="${p.isRest ? '' : escapeHtml(p.sales)}" placeholder="${p.isRest ? '休息' : '业绩'}" ${p.isRest ? 'disabled' : ''} onblur="saveSalesVal(${i})" oninput="updateRateDisplay(${i})">
-          <span class="tgt-badge">
-            <span class="tgt-val${hasCarry ? ' has-carry' : ''}">${tgtTxt}</span>
-            <span class="rate-badge${hit ? ' hit' : ''}" id="rateBadge${i}">${rate}</span>
-          </span>
+          <span class="rate-badge${hit ? ' hit' : ''}" id="rateBadge${i}">${rate}</span>
           <button class="member-delete" onclick="deletePerson(${i})">✕</button>
         </div>`;
       });
