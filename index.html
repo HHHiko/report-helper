@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
@@ -950,6 +950,7 @@
       border: 1px solid rgba(255,255,255,.07);
       border-radius: 18px;
       box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.05);
+      -webkit-backdrop-filter: blur(14px);
       backdrop-filter: blur(14px);
       padding: 20px;
     }
@@ -995,7 +996,7 @@
     .toast { background: rgba(20,22,26,.92); border: 1px solid rgba(255,255,255,.08); color: #fff; }
 
     /* 弹层 */
-    .modal-overlay { background: rgba(0,0,0,.62); backdrop-filter: blur(6px); }
+    .modal-overlay { background: rgba(0,0,0,.62); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
     .modal-sheet { background: #14161a; border: 1px solid rgba(255,255,255,.08); }
     .modal-header { border-bottom-color: rgba(255,255,255,.08); }
     .modal-header .modal-title { color: #f1f3f5; }
@@ -1311,6 +1312,8 @@
       opacity: 1 !important;
       transform: none !important;
     }
+    .splash.no-anim .r-outer, .splash.no-anim .r-inner, .splash.no-anim .arc { stroke-dashoffset: 0 !important; }
+    .splash.no-anim .bar i { background: #d4af37 !important; box-shadow: 0 0 6px rgba(212,175,55,.55); }
     @media (prefers-reduced-motion: reduce) {
       body.reveal .main, body.reveal .main > .card, .rate-badge.hit { animation: none !important; }
       .splash .hud, .splash .scan, .splash .rig *, .splash .brand *, .splash .bar i,
@@ -1454,7 +1457,7 @@
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v23</span>
+    <span class="app-ver">v24</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -2362,6 +2365,17 @@ ${salesLines}`;
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') enter();
       });
+      // 兜底 1：1.2 秒后如果一个动画都没在跑（老浏览器/被禁用），直接显示静态成品
+      setTimeout(function () {
+        if (entered) return;
+        var running = document.getAnimations ? document.getAnimations().length : 0;
+        if (!running) splash.classList.add('no-anim');
+      }, 1200);
+      // 兜底 2：3 秒后无论如何都保证界面完整可见
+      setTimeout(function () {
+        if (entered) return;
+        splash.classList.add('no-anim');
+      }, 3000);
     })();
   </script>
 </body>
