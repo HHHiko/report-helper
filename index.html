@@ -1457,7 +1457,7 @@
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v24</span>
+    <span class="app-ver">v25</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -2365,17 +2365,25 @@ ${salesLines}`;
       document.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') enter();
       });
-      // 兜底 1：1.2 秒后如果一个动画都没在跑（老浏览器/被禁用），直接显示静态成品
-      setTimeout(function () {
+      // 判断动画是不是真的在推进（有些系统会暂停 CSS 动画）
+      function animStalled() {
+        if (!document.getAnimations) return true;
+        var list = document.getAnimations();
+        if (!list.length) return true;
+        return !list.some(function (a) { return (a.currentTime || 0) > 350; });
+      }
+      function rescue() {
         if (entered) return;
-        var running = document.getAnimations ? document.getAnimations().length : 0;
-        if (!running) splash.classList.add('no-anim');
-      }, 1200);
-      // 兜底 2：3 秒后无论如何都保证界面完整可见
+        if (animStalled()) splash.classList.add('no-anim');
+      }
+      setTimeout(rescue, 1400);
+      setTimeout(rescue, 2600);
+      document.addEventListener('touchstart', function () { setTimeout(rescue, 400); }, { once: true });
+      // 最终兜底：3.6 秒后无论如何保证完整可见
       setTimeout(function () {
         if (entered) return;
         splash.classList.add('no-anim');
-      }, 3000);
+      }, 3600);
     })();
   </script>
 </body>
