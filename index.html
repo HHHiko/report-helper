@@ -944,7 +944,7 @@
     .header .store-name { color: #fff; font-size: 19px; letter-spacing: 1.5px; }
     .header .store-name::after { content: ''; }
     .header .date { color: #7c838c; letter-spacing: 1px; margin-top: 8px; }
-    .app-ver { color: rgba(255,255,255,.18); }
+    .app-ver { color: rgba(255,255,255,.38); font-size: 11px; }
     .card {
       background: linear-gradient(180deg, rgba(255,255,255,.055), rgba(255,255,255,.018));
       border: 1px solid rgba(255,255,255,.07);
@@ -1399,7 +1399,7 @@
     /* 聚焦态：深色主题下输入框保持深色，白字可见（否则聚焦时变白底白字） */
     .add-row input:focus { background: rgba(255,255,255,.08); border-color: rgba(212,175,55,.6); color: #fff; }
     .add-member-row input:focus { background: rgba(255,255,255,.08); border-color: rgba(212,175,55,.6); color: #fff; }
-    .add-row input::placeholder, .add-member-row input::placeholder { color: #5b6169; }
+    .add-row input::placeholder, .add-member-row input::placeholder { color: #8b9199; }
     .header .store-name-input { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.18); color: #fff; }
   </style>
 </head>
@@ -1463,7 +1463,7 @@
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v27</span>
+    <span class="app-ver">v28</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -1722,6 +1722,9 @@
     }
 
     function confirmModal() {
+      if (state.currentModal === 'refund' || state.currentModal === 'wework') {
+        addPendingEntry();
+      }
       if (state.currentModal === 'refund') {
         updateRefundDisplay();
       } else if (state.currentModal === 'wework') {
@@ -1764,11 +1767,11 @@
         <div class="modal-summary">
           <div class="ms-item">
             <div class="ms-label">合计金额</div>
-            <div class="ms-value">¥${formatMoney(total)}</div>
+            <div class="ms-value" id="msTotal">¥${formatMoney(total)}</div>
           </div>
           <div class="ms-item">
             <div class="ms-label">总笔数</div>
-            <div class="ms-value">${entries.length} 笔</div>
+            <div class="ms-value" id="msCount">${entries.length} 笔</div>
           </div>
         </div>
       `;
@@ -1776,7 +1779,7 @@
       // Add row
       html += `
         <div class="add-row">
-          <input type="text" inputmode="decimal" id="modalAddInput" placeholder="输入金额" onkeydown="if(event.key==='Enter')addEntry()">
+          <input type="text" inputmode="decimal" id="modalAddInput" placeholder="输入金额" oninput="updateModalPreview()" onkeydown="if(event.key==='Enter')addEntry()">
           <button class="btn-add" onclick="addEntry()">添加</button>
         </div>
       `;
@@ -1820,6 +1823,33 @@
     function syncModalDisplay() {
       if (state.currentModal === 'refund') updateRefundDisplay();
       else if (state.currentModal === 'wework') updateWeworkDisplay();
+    }
+
+    // 输入框里刚打的金额，直接并进合计显示（不用先点添加）
+    function updateModalPreview() {
+      if (state.currentModal !== 'refund' && state.currentModal !== 'wework') return;
+      const entries = state.currentModal === 'refund' ? state.refundEntries : state.weworkEntries;
+      const input = document.getElementById('modalAddInput');
+      const pending = input ? parseFloat(input.value) : NaN;
+      const add = (!isNaN(pending) && pending > 0) ? Math.round(pending * 100) / 100 : 0;
+      const total = entries.reduce((sum, a) => sum + a, 0) + add;
+      const totalEl = document.getElementById('msTotal');
+      const countEl = document.getElementById('msCount');
+      if (totalEl) totalEl.textContent = '¥' + formatMoney(total);
+      if (countEl) countEl.textContent = (entries.length + (add > 0 ? 1 : 0)) + ' 笔';
+    }
+
+    // 「确定返回」时，把还在输入框里没点「添加」的金额也记上
+    function addPendingEntry() {
+      if (state.currentModal !== 'refund' && state.currentModal !== 'wework') return;
+      const input = document.getElementById('modalAddInput');
+      if (!input) return;
+      const val = parseFloat(input.value);
+      if (!isNaN(val) && val > 0) {
+        const entries = state.currentModal === 'refund' ? state.refundEntries : state.weworkEntries;
+        entries.push(Math.round(val * 100) / 100);
+        input.value = '';
+      }
     }
 
     // ==================== Update Main Displays ====================
