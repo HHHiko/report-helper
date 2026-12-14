@@ -1457,7 +1457,7 @@
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v25</span>
+    <span class="app-ver">v26</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -1794,6 +1794,8 @@
 
       // Re-render
       renderModalBody();
+      // 主页面卡片立即同步（不用等「确定返回」）
+      syncModalDisplay();
       // Focus back on input
       setTimeout(() => {
         const newInput = document.getElementById('modalAddInput');
@@ -1805,6 +1807,13 @@
       const entries = state.currentModal === 'refund' ? state.refundEntries : state.weworkEntries;
       entries.splice(index, 1);
       renderModalBody();
+      syncModalDisplay();
+    }
+
+    // 弹层里每加一笔/删一笔，主页面卡片立刻更新
+    function syncModalDisplay() {
+      if (state.currentModal === 'refund') updateRefundDisplay();
+      else if (state.currentModal === 'wework') updateWeworkDisplay();
     }
 
     // ==================== Update Main Displays ====================
