@@ -1299,6 +1299,22 @@
     .ocr-row .ocr-amount:focus { border-bottom-color: #a8865a; }
     .ocr-note { margin-top: 14px; font-size: 12px; color: #8c8477; line-height: 1.7; }
     .ocr-note .ocr-unmatched { word-break: break-all; color: #a8865a; }
+
+    .ocr-more { margin-top: 12px; font-size: 12px; color: #8c8477; }
+    .ocr-more summary { cursor: pointer; outline: none; }
+    .ocr-more pre {
+      margin-top: 8px;
+      padding: 10px;
+      background: #f7f3ea;
+      border-radius: 4px;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11px;
+      color: #3a352c;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 160px;
+      overflow: auto;
+    }
   </style>
 </head>
 <body>
@@ -1328,7 +1344,7 @@
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v30</span>
+    <span class="app-ver">v31</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -2369,6 +2385,120 @@ ${salesLines}`;
       return String(pool[0].v);
     }
 
+    // 预处理：灰度 + 深底反色 + 对比度拉伸 + 小图放大（提高中文识别率）
+    function ocrPreprocess(file) {
+      return new Promise(function (resolve, reject) {
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var w = img.naturalWidth || img.width;
+            var h = img.naturalHeight || img.height;
+            var maxSide = 1800;
+            var scale = 1;
+            if (Math.max(w, h) > maxSide) scale = maxSide / Math.max(w, h);
+            else if (Math.max(w, h) < 900) scale = Math.min(2, 900 / Math.max(w, h));
+            var cw = Math.max(1, Math.round(w * scale));
+            var ch = Math.max(1, Math.round(h * scale));
+            var canvas = document.createElement('canvas');
+            canvas.width = cw;
+            canvas.height = ch;
+            var ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, cw, ch);
+            ctx.drawImage(img, 0, 0, cw, ch);
+            URL.revokeObjectURL(url);
+            try {
+              var data = ctx.getImageData(0, 0, cw, ch);
+              var d = data.data;
+              var n = cw * ch;
+              var gray = new Float32Array(n);
+              var sum = 0;
+              for (var a = 0, p = 0; a < n; a++, p += 4) {
+                var g = 0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2];
+                gray[a] = g;
+                sum += g;
+              }
+              var mean = sum / n;
+              var hist = new Uint32Array(256);
+              for (var b = 0; b < n; b++) hist[Math.round(gray[b])]++;
+              var lo = 0, hi = 255, acc = 0, loT = n * 0.02;
+              for (var v = 0; v < 256; v++) { acc += hist[v]; if (acc >= loT) { lo = v; break; } }
+              acc = 0;
+              for (var v2 = 255; v2 >= 0; v2--) { acc += hist[v2]; if (acc >= loT) { hi = v2; break; } }
+              if (hi - lo < 40) { lo = 0; hi = 255; }
+              var range = (hi - lo) || 1;
+              var invert = mean < 128;
+              for (var c = 0, q = 0; c < n; c++, q += 4) {
+                var ov = (gray[c] - lo) / range * 255;
+                if (ov < 0) ov = 0;
+                if (ov > 255) ov = 255;
+                if (invert) ov = 255 - ov;
+                d[q] = d[q + 1] = d[q + 2] = ov;
+                d[q + 3] = 255;
+              }
+              ctx.putImageData(data, 0, 0);
+            } catch (e) {}
+            resolve(canvas);
+          } catch (e) { reject(e); }
+        };
+        img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('图片打不开')); };
+        img.src = url;
+      });
+    }
+
+    var OCR_THRESHOLD = 0.45;
+
+    function ocrMatchPeople(text) {
+      var lines = String(text || '').split(/\r?\n/).map(ocrNorm).filter(function (l) { return l; });
+      var persons = state.sales.persons;
+      var used = {};
+      var rows = [];
+      persons.forEach(function (p, idx) {
+        var best = null;
+        var target = ocrNorm(p.name);
+        for (var i = 0; i < lines.length; i++) {
+          if (used[i]) continue;
+          var line = lines[i];
+          var sc = 0;
+          if (target && line.indexOf(target) >= 0) {
+            sc = 1;
+          } else if (target && target.length > 1) {
+            var win = target.length;
+            for (var w = Math.max(1, win - 1); w <= win + 1; w++) {
+              for (var st = 0; st + w <= line.length; st++) {
+                sc = Math.max(sc, ocrSimilarity(target, line.substr(st, w)));
+              }
+            }
+          }
+          if (sc > 0 && (!best || sc > best.score)) best = { score: sc, index: i, line: line };
+        }
+        // 兜底：名字被换行拆开时，在全文里找
+        if (!best && target) {
+          var full = lines.join('');
+          var pos = full.indexOf(target);
+          if (pos >= 0) {
+            var seg = full.substr(pos, Math.min(60, full.length - pos));
+            best = { score: 0.99, index: -1, line: seg };
+          }
+        }
+        if (best && best.score >= OCR_THRESHOLD) {
+          if (best.index >= 0) used[best.index] = true;
+          rows.push({ idx: idx, name: p.name, score: best.score, line: best.line, amount: extractAmount(best.line) });
+        } else {
+          rows.push({ idx: idx, name: p.name, score: 0, line: '', amount: '' });
+        }
+      });
+      var unmatched = [];
+      lines.forEach(function (l, i) { if (!used[i]) unmatched.push(l); });
+      return { rows: rows, lines: lines, unmatched: unmatched };
+    }
+
+    function ocrMatchCount(text) {
+      var m = ocrMatchPeople(text);
+      return m.rows.filter(function (r) { return r.score >= OCR_THRESHOLD; }).length;
+    }
+
     function onOcrFile(input) {
       var file = input.files && input.files[0];
       if (!file) return;
@@ -2391,11 +2521,14 @@ ${salesLines}`;
       function setStatus(t) { if (statusEl) statusEl.textContent = t; }
       function setProgress(p) { if (fill) fill.style.width = Math.round(p * 100) + '%'; }
 
-      var job = { worker: null };
+      var job = { worker: null, canvas: null };
       ocrJob = job;
 
-      loadTesseract().then(function () {
+      ocrPreprocess(file).then(function (canvas) {
+        job.canvas = canvas;
         setStatus('正在加载识别引擎…');
+        return loadTesseract();
+      }).then(function () {
         return window.Tesseract.createWorker('chi_sim+eng', 1, {
           workerPath: ocrBase() + 'ocr/worker.min.js',
           corePath: ocrBase() + 'ocr/core',
@@ -2412,9 +2545,19 @@ ${salesLines}`;
       }).then(function (worker) {
         job.worker = worker;
         setStatus('正在识别文字…');
-        return worker.recognize(file);
+        return worker.recognize(job.canvas);
       }).then(function (res) {
         var text = (res && res.data && res.data.text) || '';
+        if (ocrMatchCount(text) > 0) return text;
+        // 一个名字都没对上时，换一种版面模式再识一次（应对表格/多列排版）
+        setStatus('再识别一次…');
+        return job.worker.setParameters({ tessedit_pageseg_mode: '6' }).then(function () {
+          return job.worker.recognize(job.canvas);
+        }).then(function (res2) {
+          var text2 = (res2 && res2.data && res2.data.text) || '';
+          return ocrMatchCount(text2) >= ocrMatchCount(text) ? text2 : text;
+        }).catch(function () { return text; });
+      }).then(function (text) {
         renderOcrResult(text);
       }).catch(function (err) {
         setStatus('');
@@ -2434,48 +2577,17 @@ ${salesLines}`;
     function renderOcrResult(text) {
       var body = document.getElementById('ocrBody');
       var applyBtn = document.getElementById('ocrApplyBtn');
-      var lines = String(text || '').split(/\r?\n/).map(ocrNorm).filter(function (l) { return l; });
-      var persons = state.sales.persons;
-      var used = {};
-      var rows = [];
-      persons.forEach(function (p, idx) {
-        var best = null;
-        var localUsed = {};
-        // 近似匹配：对每个名字独立匹配，跳过已占用的行
-        var target = ocrNorm(p.name);
-        for (var i = 0; i < lines.length; i++) {
-          if (used[i]) continue;
-          var line = lines[i];
-          var sc = 0;
-          if (line.indexOf(target) >= 0) {
-            sc = 1;
-          } else {
-            var win = target.length;
-            for (var w = Math.max(1, win - 1); w <= win + 1; w++) {
-              for (var st = 0; st + w <= line.length; st++) {
-                sc = Math.max(sc, ocrSimilarity(target, line.substr(st, w)));
-              }
-            }
-          }
-          if (sc > 0 && (!best || sc > best.score)) best = { score: sc, index: i, line: line };
-        }
-        if (best && best.score >= 0.55) {
-          used[best.index] = true;
-          rows.push({ idx: idx, name: p.name, score: best.score, line: best.line, amount: extractAmount(best.line) });
-        } else {
-          rows.push({ idx: idx, name: p.name, score: 0, line: '', amount: '' });
-        }
-      });
-
-      var unmatched = [];
-      lines.forEach(function (l, i) { if (!used[i]) unmatched.push(l); });
+      var m = ocrMatchPeople(text);
+      var rows = m.rows;
+      var lines = m.lines;
+      var unmatched = m.unmatched;
 
       var html = '';
       if (!lines.length) {
         html += '<div class="ocr-note">没有识别到文字。请换一张更清晰、文字更正对镜头的图片。</div>';
       } else {
         rows.forEach(function (r) {
-          var matched = r.score >= 0.55;
+          var matched = r.score >= OCR_THRESHOLD;
           html += '<div class="ocr-row">' +
             '<input type="checkbox" id="ocrChk' + r.idx + '"' + (matched && r.amount !== '' ? ' checked' : '') + (matched ? '' : ' disabled') + '>' +
             '<span class="ocr-name">' + escapeHtml(r.name) + '</span>' +
@@ -2485,9 +2597,13 @@ ${salesLines}`;
         });
         html += '<div class="ocr-note">勾选要填入的人、可手动改金额。<br>图片里其它没对上的文字：<span class="ocr-unmatched">' +
           (unmatched.length ? escapeHtml(unmatched.slice(0, 12).join(' / ')) : '（无）') + '</span></div>';
+        if (!rows.some(function (r) { return r.score >= OCR_THRESHOLD; })) {
+          html += '<div class="ocr-note">一个名字都没对上。建议用清晰正向的屏幕截图（不要翻拍）；如果图片是表格，把「识别到的文字」发给我，我按你们的版式调整规则。</div>';
+        }
+        html += '<details class="ocr-more"><summary>查看识别到的文字</summary><pre>' + escapeHtml(String(text).slice(0, 3000)) + '</pre></details>';
       }
       body.innerHTML = html;
-      applyBtn.disabled = rows.every(function (r) { return r.score < 0.55; });
+      applyBtn.disabled = rows.every(function (r) { return r.score < OCR_THRESHOLD; });
       body._ocrRows = rows;
     }
 
