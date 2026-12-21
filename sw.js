@@ -1,5 +1,5 @@
-﻿// Service Worker — 交班报表助手
-const CACHE_NAME = 'report-helper-v29';
+// Service Worker — 交班报表助手
+const CACHE_NAME = 'report-helper-v30';
 const ASSETS = [
   './',
   './index.html',
@@ -44,7 +44,15 @@ self.addEventListener('fetch', (event) => {
   } else {
     event.respondWith(
       caches.match(event.request).then((cached) => {
-        return cached || fetch(event.request);
+        if (cached) return cached;
+        return fetch(event.request).then((resp) => {
+          // 识别引擎资源缓存起来，第二次用就不必重新下载
+          if (resp && resp.ok && event.request.url.indexOf('/ocr/') >= 0) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return resp;
+        });
       })
     );
   }
