@@ -1344,7 +1344,7 @@
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v32</span>
+    <span class="app-ver">v33</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -2361,28 +2361,56 @@ ${salesLines}`;
       return best;
     }
 
-    // 从一行里取业绩金额：排除百分比、日期、手机号；优先带小数的金额，其次取较大数
-    function extractAmount(line) {
-      var text = String(line || '')
+    // 数字归一化：全角转半角；把 OCR 误读的千分位（6.282.00 / 1,374.00）合并成 6282.00 / 1374.00
+    function ocrNumberFix(text) {
+      var t = String(text || '')
         .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
         .replace(/[，]/g, ',');
+      for (var i = 0; i < 3; i++) {
+        var nt = t.replace(/(\d{1,3})[.,](\d{3})(?=\D|$)/g, '$1$2');
+        if (nt === t) break;
+        t = nt;
+      }
+      return t;
+    }
+
+    // 把一段数字 token 变成金额：容忍 OCR 的杂点（6:;282.00 / 1.374.00 / 1,374.00）
+    function ocrTokenToValue(tok) {
+      var s = tok.replace(/[^\d.,]/g, '');
+      if (!s) return null;
+      var dec = '';
+      var m = s.match(/^([\d.,]*?)[.,](\d{1,2})$/);
+      if (m) { s = m[1]; dec = m[2]; }
+      var digits = s.replace(/[^\d]/g, '');
+      if (!digits) return null;
+      var v = parseFloat(digits + (dec ? '.' + dec : ''));
+      return isNaN(v) ? null : v;
+    }
+
+    // 从一行里取业绩金额：排除百分比、日期、时间、手机号、排名序号；优先带小数/带货币标记的金额
+    function extractAmount(line) {
+      var text = ocrNumberFix(line);
+      text = text.replace(/\d{4}[-/]\d{1,2}[-/]\d{1,2}/g, ' ').replace(/\d{4}年/g, ' ');
       if (/休/.test(text) && !/\d/.test(text)) return '';
-      var re = /\d[\d,]*(?:\.\d+)?/g;
+      var re = /[¥￥$]?\s*(\d[\d,.:;'"`|]*\d|\d)\s*(%|％|万|千|元)?/g;
       var m, cands = [];
       while ((m = re.exec(text))) {
-        var raw = m[0];
-        var after = text.substr(m.index + raw.length, 3);
-        if (/^[%％]/.test(after)) continue;
-        var v = parseFloat(raw.replace(/,/g, ''));
-        if (isNaN(v) || v <= 0) continue;
-        if (/^万/.test(after)) v *= 10000;
-        else if (/^千/.test(after)) v *= 1000;
+        var raw = m[1];
+        var suffix = m[2] || '';
+        if (suffix === '%' || suffix === '％') continue;
+        var pre = text.substr(Math.max(0, m.index - 2), 2);
+        var marked = /[¥￥$]/.test(pre) || suffix === '元';
+        if (/^\d{1,2}:\d{2}$/.test(raw)) continue;
+        if (/^1[3-9]\d{9}$/.test(raw.replace(/[^\d]/g, ''))) continue;
+        var v = ocrTokenToValue(raw);
+        if (v === null) continue;
+        if (suffix === '万') v *= 10000;
+        else if (suffix === '千') v *= 1000;
         if (v > 10000000) continue;
-        if (/^(19|20)\d{2}$/.test(raw) && (after.indexOf('-') === 0 || after.indexOf('.') === 0 || after.indexOf('年') === 0)) continue;
-        if (raw.replace(/[^\d]/g, '').length >= 11 && raw.indexOf('.') < 0) continue;
-        // 有 ¥/元 标记的权重更高
-        var marked = /[¥￥$]/.test(text.substr(Math.max(0, m.index - 2), 2)) || /^元/.test(after);
-        cands.push({ v: v, raw: raw, dec: raw.indexOf('.') >= 0, marked: marked });
+        var dec = /[.,]\d{1,2}$/.test(raw);
+        // 过滤排名序号之类的小整数（如 1、2、3），除非带元/¥标记
+        if (!dec && !marked && v < 100) continue;
+        cands.push({ v: v, raw: raw, dec: dec, marked: marked });
       }
       if (!cands.length) return '';
       var markedC = cands.filter(function (c) { return c.marked; });
@@ -2404,7 +2432,64 @@ ${salesLines}`;
       return t;
     }
 
-    // 预处理：灰度 + 深底反色 + 对比度拉伸 + 小图放大（提高中文识别率）
+    // 在照片里找手机屏幕：亮度高、颜色淡的最大连通块
+    function ocrFindScreen(img) {
+      try {
+        var iw = img.naturalWidth || img.width;
+        var ih = img.naturalHeight || img.height;
+        var sw = 180;
+        var sh = Math.max(1, Math.round(ih * sw / iw));
+        var sc = document.createElement('canvas');
+        sc.width = sw;
+        sc.height = sh;
+        var sx = sc.getContext('2d');
+        sx.drawImage(img, 0, 0, sw, sh);
+        var id = sx.getImageData(0, 0, sw, sh).data;
+        var mask = new Uint8Array(sw * sh);
+        for (var i = 0, p = 0; i < mask.length; i++, p += 4) {
+          var r = id[p], g = id[p + 1], b = id[p + 2];
+          var mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          var lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          mask[i] = (lum > 135 && (mx - mn) < 70) ? 1 : 0;
+        }
+        var seen = new Uint8Array(sw * sh);
+        var stack = new Int32Array(sw * sh);
+        var best = null, bestCount = 0;
+        for (var s2 = 0; s2 < mask.length; s2++) {
+          if (!mask[s2] || seen[s2]) continue;
+          var top = 0;
+          stack[top++] = s2;
+          seen[s2] = 1;
+          var minx = sw, maxx = 0, miny = sh, maxy = 0, count = 0;
+          while (top) {
+            var cur = stack[--top];
+            var cy = (cur / sw) | 0;
+            var cx = cur - cy * sw;
+            count++;
+            if (cx < minx) minx = cx;
+            if (cx > maxx) maxx = cx;
+            if (cy < miny) miny = cy;
+            if (cy > maxy) maxy = cy;
+            if (cx > 0 && mask[cur - 1] && !seen[cur - 1]) { seen[cur - 1] = 1; stack[top++] = cur - 1; }
+            if (cx < sw - 1 && mask[cur + 1] && !seen[cur + 1]) { seen[cur + 1] = 1; stack[top++] = cur + 1; }
+            if (cy > 0 && mask[cur - sw] && !seen[cur - sw]) { seen[cur - sw] = 1; stack[top++] = cur - sw; }
+            if (cy < sh - 1 && mask[cur + sw] && !seen[cur + sw]) { seen[cur + sw] = 1; stack[top++] = cur + sw; }
+          }
+          if (count > bestCount) {
+            bestCount = count;
+            best = { x: minx, y: miny, w: maxx - minx + 1, h: maxy - miny + 1 };
+          }
+        }
+        if (!best) return null;
+        var frac = bestCount / (sw * sh);
+        if (frac > 0.92) return { x: 0, y: 0, w: iw, h: ih };
+        if (frac < 0.05) return null;
+        var kx = iw / sw, ky = ih / sh;
+        return { x: best.x * kx, y: best.y * ky, w: best.w * kx, h: best.h * ky };
+      } catch (e) { return null; }
+    }
+
+    // 预处理：自动裁屏幕 → 放大 → 灰度 + 深底反色 + 对比度拉伸（提高中文识别率）
     function ocrPreprocess(file) {
       return new Promise(function (resolve, reject) {
         var url = URL.createObjectURL(file);
@@ -2413,19 +2498,26 @@ ${salesLines}`;
           try {
             var w = img.naturalWidth || img.width;
             var h = img.naturalHeight || img.height;
-            var maxSide = 1800;
-            var scale = 1;
-            if (Math.max(w, h) > maxSide) scale = maxSide / Math.max(w, h);
-            else if (Math.max(w, h) < 900) scale = Math.min(2, 900 / Math.max(w, h));
-            var cw = Math.max(1, Math.round(w * scale));
-            var ch = Math.max(1, Math.round(h * scale));
+            var box = ocrFindScreen(img);
+            var sx = 0, sy = 0, sw2 = w, sh2 = h;
+            if (box) {
+              var pad = 0.015 * Math.max(box.w, box.h);
+              sx = Math.max(0, box.x - pad);
+              sy = Math.max(0, box.y - pad);
+              sw2 = Math.min(w, box.x + box.w + pad) - sx;
+              sh2 = Math.min(h, box.y + box.h + pad) - sy;
+            }
+            var maxSide = 1600;
+            var scale = maxSide / Math.max(sw2, sh2);
+            var cw = Math.max(1, Math.round(sw2 * scale));
+            var ch = Math.max(1, Math.round(sh2 * scale));
             var canvas = document.createElement('canvas');
             canvas.width = cw;
             canvas.height = ch;
             var ctx = canvas.getContext('2d');
             ctx.fillStyle = '#fff';
             ctx.fillRect(0, 0, cw, ch);
-            ctx.drawImage(img, 0, 0, cw, ch);
+            ctx.drawImage(img, sx, sy, sw2, sh2, 0, 0, cw, ch);
             URL.revokeObjectURL(url);
             try {
               var data = ctx.getImageData(0, 0, cw, ch);
@@ -2448,12 +2540,44 @@ ${salesLines}`;
               if (hi - lo < 40) { lo = 0; hi = 255; }
               var range = (hi - lo) || 1;
               var invert = mean < 128;
-              for (var c = 0, q = 0; c < n; c++, q += 4) {
+              var out = new Float32Array(n);
+              for (var c = 0; c < n; c++) {
                 var ov = (gray[c] - lo) / range * 255;
                 if (ov < 0) ov = 0;
                 if (ov > 255) ov = 255;
                 if (invert) ov = 255 - ov;
-                d[q] = d[q + 1] = d[q + 2] = ov;
+                out[c] = ov;
+              }
+              // 轻微锐化（Unsharp Mask），提升手机翻拍屏幕时的文字边缘
+              if (cw > 3 && ch > 3) {
+                var tmp = new Float32Array(n);
+                for (var yy = 0; yy < ch; yy++) {
+                  for (var xx = 0; xx < cw; xx++) {
+                    var i0 = yy * cw + xx;
+                    var sm2 = out[i0];
+                    var cn2 = 1;
+                    if (xx > 0) { sm2 += out[i0 - 1]; cn2++; }
+                    if (xx < cw - 1) { sm2 += out[i0 + 1]; cn2++; }
+                    tmp[i0] = sm2 / cn2;
+                  }
+                }
+                for (var y3 = 0; y3 < ch; y3++) {
+                  for (var x3 = 0; x3 < cw; x3++) {
+                    var i3 = y3 * cw + x3;
+                    var sm3 = tmp[i3];
+                    var cn3 = 1;
+                    if (y3 > 0) { sm3 += tmp[i3 - cw]; cn3++; }
+                    if (y3 < ch - 1) { sm3 += tmp[i3 + cw]; cn3++; }
+                    var bl = sm3 / cn3;
+                    var sh = out[i3] + (out[i3] - bl) * 0.9;
+                    if (sh < 0) sh = 0;
+                    if (sh > 255) sh = 255;
+                    out[i3] = sh;
+                  }
+                }
+              }
+              for (var c2 = 0, q = 0; c2 < n; c2++, q += 4) {
+                d[q] = d[q + 1] = d[q + 2] = out[c2];
                 d[q + 3] = 255;
               }
               ctx.putImageData(data, 0, 0);
@@ -2533,10 +2657,10 @@ ${salesLines}`;
             return String(i2) !== String(k) && l.indexOf(ocrNorm(p2.name)) >= 0;
           });
           if (otherName) break;
-          // 只认“单独一行只有金额”的情况（姓名、业绩分两行），避免拿下一行别人的数字
-          if (!/^[¥￥$]?\s*\d[\d,]*(?:\.\d+)?\s*[元]?$/.test(l)) break;
+          // 姓名、业绩分两行的版式：下一行取到金额才用（允许 OCR 杂点，排名小数字会被过滤）
           var a = extractAmount(l);
-          if (a) { r.amount = a; break; }
+          if (!a) break;
+          r.amount = a; break;
         }
       });
 
@@ -2557,7 +2681,7 @@ ${salesLines}`;
       m.rows.forEach(function (r) {
         if (r.score < OCR_THRESHOLD || !r.amount) return;
         var v = parseFloat(r.amount);
-        if (isNaN(v) || v <= 0) return;
+        if (isNaN(v) || v < 0) return;
         var p = state.sales.persons[r.idx];
         if (!p) return;
         p.sales = String(Math.round(v * 100) / 100);
@@ -2605,7 +2729,7 @@ ${salesLines}`;
         setStatus('正在加载识别引擎…');
         return loadTesseract();
       }).then(function () {
-        return window.Tesseract.createWorker('chi_sim+eng', 1, {
+        return window.Tesseract.createWorker('chi_sim', 1, {
           workerPath: ocrBase() + 'ocr/worker.min.js',
           corePath: ocrBase() + 'ocr/core',
           langPath: ocrBase() + 'ocr/lang',
@@ -2634,6 +2758,7 @@ ${salesLines}`;
           return ocrMatchCount(text2) >= ocrMatchCount(text) ? text2 : text;
         }).catch(function () { return text; });
       }).then(function (text) {
+        window.__ocrLastText = text;
         var filled = autoFillFromOcr(text);
         if (filled.length) {
           closeOcr();
