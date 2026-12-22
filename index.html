@@ -1344,7 +1344,7 @@
     <div class="brand-line">PIECECOOL</div>
     <div class="store-name" id="storeName">酷拼工坊</div>
     <div class="date" id="dateDisplay"></div>
-    <span class="app-ver">v31</span>
+    <span class="app-ver">v32</span>
   </div>
 
   <!-- ========== 页面 A：交班报表（原有内容，未改动） ========== -->
@@ -2363,26 +2363,45 @@ ${salesLines}`;
 
     // 从一行里取业绩金额：排除百分比、日期、手机号；优先带小数的金额，其次取较大数
     function extractAmount(line) {
-      var text = String(line || '');
-      if (/休/.test(text)) return '';
+      var text = String(line || '')
+        .replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+        .replace(/[，]/g, ',');
+      if (/休/.test(text) && !/\d/.test(text)) return '';
       var re = /\d[\d,]*(?:\.\d+)?/g;
       var m, cands = [];
       while ((m = re.exec(text))) {
         var raw = m[0];
-        var after = text.substr(m.index + raw.length, 2);
+        var after = text.substr(m.index + raw.length, 3);
         if (/^[%％]/.test(after)) continue;
         var v = parseFloat(raw.replace(/,/g, ''));
         if (isNaN(v) || v <= 0) continue;
+        if (/^万/.test(after)) v *= 10000;
+        else if (/^千/.test(after)) v *= 1000;
         if (v > 10000000) continue;
         if (/^(19|20)\d{2}$/.test(raw) && (after.indexOf('-') === 0 || after.indexOf('.') === 0 || after.indexOf('年') === 0)) continue;
         if (raw.replace(/[^\d]/g, '').length >= 11 && raw.indexOf('.') < 0) continue;
-        cands.push({ v: v, raw: raw, dec: raw.indexOf('.') >= 0 });
+        // 有 ¥/元 标记的权重更高
+        var marked = /[¥￥$]/.test(text.substr(Math.max(0, m.index - 2), 2)) || /^元/.test(after);
+        cands.push({ v: v, raw: raw, dec: raw.indexOf('.') >= 0, marked: marked });
       }
       if (!cands.length) return '';
+      var markedC = cands.filter(function (c) { return c.marked; });
       var decs = cands.filter(function (c) { return c.dec; });
-      var pool = decs.length ? decs : cands;
+      var pool = markedC.length ? markedC : (decs.length ? decs : cands);
       pool.sort(function (a, b) { return b.v - a.v; });
       return String(pool[0].v);
+    }
+
+    // 归一化文本：去掉中文字符/数字/字母之间被 OCR 插入的空格（保留数字之间的空格）
+    function ocrClean(text) {
+      var t = String(text || '');
+      for (var n = 0; n < 4; n++) {
+        // 只合并同一行内的空格，不能跨行（\s 会匹配换行）
+        t = t.replace(/([\u4e00-\u9fff])[ \t\u3000]+([\u4e00-\u9fff])/g, '$1$2');
+        t = t.replace(/([\u4e00-\u9fff])[ \t\u3000]+([A-Za-z])/g, '$1$2');
+        t = t.replace(/([A-Za-z])[ \t\u3000]+([\u4e00-\u9fff])/g, '$1$2');
+      }
+      return t;
     }
 
     // 预处理：灰度 + 深底反色 + 对比度拉伸 + 小图放大（提高中文识别率）
@@ -2450,48 +2469,105 @@ ${salesLines}`;
     var OCR_THRESHOLD = 0.45;
 
     function ocrMatchPeople(text) {
-      var lines = String(text || '').split(/\r?\n/).map(ocrNorm).filter(function (l) { return l; });
+      var cleaned = ocrClean(text);
+      var lines = cleaned.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(function (l) { return l; });
       var persons = state.sales.persons;
       var used = {};
-      var rows = [];
+      var result = {};
+
+      // 第一轮：精确包含
       persons.forEach(function (p, idx) {
-        var best = null;
         var target = ocrNorm(p.name);
+        if (!target) return;
         for (var i = 0; i < lines.length; i++) {
           if (used[i]) continue;
-          var line = lines[i];
-          var sc = 0;
-          if (target && line.indexOf(target) >= 0) {
-            sc = 1;
-          } else if (target && target.length > 1) {
+          if (lines[i].indexOf(target) >= 0) {
+            used[i] = true;
+            result[idx] = { score: 1, lineIdx: i, line: lines[i], amount: extractAmount(lines[i]) };
+            return;
+          }
+        }
+        // 名字被换行拆开：去换行后在全文里找
+        var full = lines.join('');
+        var pos = full.indexOf(target);
+        if (pos >= 0) {
+          result[idx] = { score: 0.99, lineIdx: -1, line: full.substr(pos, 40), amount: extractAmount(full.substr(pos + target.length, 60)) };
+        }
+      });
+
+      // 第二轮：没对上的人，在剩余行里按近似度匹配
+      persons.forEach(function (p, idx) {
+        if (result[idx]) return;
+        var target = ocrNorm(p.name);
+        var best = null;
+        if (target && target.length >= 2) {
+          for (var i = 0; i < lines.length; i++) {
+            if (used[i]) continue;
+            var line = lines[i];
             var win = target.length;
             for (var w = Math.max(1, win - 1); w <= win + 1; w++) {
               for (var st = 0; st + w <= line.length; st++) {
-                sc = Math.max(sc, ocrSimilarity(target, line.substr(st, w)));
+                var sc = ocrSimilarity(target, line.substr(st, w));
+                if (sc > 0 && (!best || sc > best.score)) best = { score: sc, index: i, line: line };
               }
             }
           }
-          if (sc > 0 && (!best || sc > best.score)) best = { score: sc, index: i, line: line };
-        }
-        // 兜底：名字被换行拆开时，在全文里找
-        if (!best && target) {
-          var full = lines.join('');
-          var pos = full.indexOf(target);
-          if (pos >= 0) {
-            var seg = full.substr(pos, Math.min(60, full.length - pos));
-            best = { score: 0.99, index: -1, line: seg };
-          }
         }
         if (best && best.score >= OCR_THRESHOLD) {
-          if (best.index >= 0) used[best.index] = true;
-          rows.push({ idx: idx, name: p.name, score: best.score, line: best.line, amount: extractAmount(best.line) });
+          used[best.index] = true;
+          result[idx] = { score: best.score, lineIdx: best.index, line: best.line, amount: extractAmount(best.line) };
         } else {
-          rows.push({ idx: idx, name: p.name, score: 0, line: '', amount: '' });
+          result[idx] = { score: 0, line: '', amount: '' };
         }
       });
+
+      // 金额兜底：名字这一行没有数字时，看下面 1~2 行（姓名与业绩分成两行的情况）
+      Object.keys(result).forEach(function (k) {
+        var r = result[k];
+        if (!r || r.score <= 0 || r.amount || typeof r.lineIdx !== 'number' || r.lineIdx < 0) return;
+        if (/休/.test(r.line || '')) return;
+        for (var j2 = r.lineIdx + 1; j2 < Math.min(lines.length, r.lineIdx + 3); j2++) {
+          if (used[j2]) continue;
+          var l = lines[j2];
+          var otherName = persons.some(function (p2, i2) {
+            return String(i2) !== String(k) && l.indexOf(ocrNorm(p2.name)) >= 0;
+          });
+          if (otherName) break;
+          // 只认“单独一行只有金额”的情况（姓名、业绩分两行），避免拿下一行别人的数字
+          if (!/^[¥￥$]?\s*\d[\d,]*(?:\.\d+)?\s*[元]?$/.test(l)) break;
+          var a = extractAmount(l);
+          if (a) { r.amount = a; break; }
+        }
+      });
+
+      var rows = persons.map(function (p, idx) {
+        var r = result[idx] || { score: 0, line: '', amount: '' };
+        return { idx: idx, name: p.name, score: r.score, line: r.line || '', amount: r.amount || '' };
+      });
+
       var unmatched = [];
       lines.forEach(function (l, i) { if (!used[i]) unmatched.push(l); });
       return { rows: rows, lines: lines, unmatched: unmatched };
+    }
+
+    // 识别完直接按名字填业绩（不弹确认）
+    function autoFillFromOcr(text) {
+      var m = ocrMatchPeople(text);
+      var filled = [];
+      m.rows.forEach(function (r) {
+        if (r.score < OCR_THRESHOLD || !r.amount) return;
+        var v = parseFloat(r.amount);
+        if (isNaN(v) || v <= 0) return;
+        var p = state.sales.persons[r.idx];
+        if (!p) return;
+        p.sales = String(Math.round(v * 100) / 100);
+        filled.push(p.name);
+      });
+      if (filled.length) {
+        saveSales();
+        renderSalesList(true);
+      }
+      return filled;
     }
 
     function ocrMatchCount(text) {
@@ -2558,7 +2634,13 @@ ${salesLines}`;
           return ocrMatchCount(text2) >= ocrMatchCount(text) ? text2 : text;
         }).catch(function () { return text; });
       }).then(function (text) {
-        renderOcrResult(text);
+        var filled = autoFillFromOcr(text);
+        if (filled.length) {
+          closeOcr();
+          showToast('✅ 已填入 ' + filled.length + ' 人业绩：' + filled.join('、'));
+        } else {
+          renderOcrResult(text);
+        }
       }).catch(function (err) {
         setStatus('');
         body.innerHTML =
